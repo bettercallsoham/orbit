@@ -40,6 +40,7 @@ public sealed class RemoteNotificationService
     public async Task FetchIfDueAsync()
     {
         var state = _settings.Current;
+        if (!state.FetchAnnouncements) return;
         var now = DateTimeOffset.UtcNow;
         if (_fetching || (state.LastNotificationAttemptUtc is { } last && now - last < CheckInterval)) return;
         _fetching = true;
@@ -60,6 +61,7 @@ public sealed class RemoteNotificationService
                 buffer.Write(chunk, 0, read);
             }
             var entries = ParseFeed(buffer.ToArray());
+            if (!state.FetchAnnouncements) return;
             Merge(state, entries, DateTimeOffset.UtcNow);
             state.LastNotificationSuccessUtc = DateTimeOffset.UtcNow;
             Save();

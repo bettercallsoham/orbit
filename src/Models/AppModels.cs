@@ -383,6 +383,7 @@ namespace Orbit.Models
         public int VideoCrf { get; set; } = 24; // 18-28 typical
         public bool PlaySoundOnComplete { get; set; } = false;
         public bool ShowToastOnComplete { get; set; } = true;
+        public bool FetchAnnouncements { get; set; } = true;
         /// <summary>Launch at sign-in, straight to the tray. Mirrors the HKCU Run entry, which is the source of truth.</summary>
         public bool StartWithWindows { get; set; } = false;
         public double WheelScale { get; set; } = 0.85;

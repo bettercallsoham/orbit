@@ -32,8 +32,10 @@ namespace Orbit.Tests
                     if (Array.IndexOf(only, "foundation") >= 0) await FoundationVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "batch") >= 0) await BatchVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "productivity") >= 0) await ProductivityVerification.RunAsync(tempDir);
+                    if (Array.IndexOf(only, "preview") >= 0) await PreviewVerification.RunAsync(tempDir, testPng);
                     if (Array.IndexOf(only, "markdown") >= 0) await MarkdownVerification.RunAsync(quick, quickSettings, tempDir, testPng);
                     if (Array.IndexOf(only, "notifications") >= 0) RemoteNotificationVerification.Run();
+                    if (Array.IndexOf(only, "release") >= 0) ReleaseVerification.Run();
                     if (Array.IndexOf(only, "privacy") >= 0) await BrowserPrivacyVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "everyday") >= 0) await EverydayVerification.RunAsync(quick, quickSettings, tempDir);
                     if (Array.IndexOf(only, "archive") >= 0) await ArchiveVerification.RunAsync(quick, quickSettings, tempDir, testPng);
@@ -54,6 +56,8 @@ namespace Orbit.Tests
                 await FoundationVerification.RunAsync(tempDir);
                 await BatchVerification.RunAsync(tempDir);
                 await ProductivityVerification.RunAsync(tempDir);
+                await PreviewVerification.RunAsync(tempDir, testPng);
+                ReleaseVerification.Run();
                 var cat = FormatRegistry.DetectCategory(testPng);
                 Console.WriteLine($"[2] FormatRegistry category detected: {cat}");
 

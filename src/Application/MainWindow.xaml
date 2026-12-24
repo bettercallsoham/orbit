@@ -664,7 +664,7 @@
                                 <TextBlock Text="&#xE767;" Style="{StaticResource Icon}" HorizontalAlignment="Left" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="Sound feedback" FontWeight="SemiBold" />
-                                    <TextBlock Text="A soft tick when moving between options and switching wheels" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                <TextBlock Text="Click feedback when opening, moving and choosing on the wheel" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Button Grid.Column="2" Style="{StaticResource GhostButton}" Content="Play sample" Click="OnTestSoundClick" Margin="0,0,12,0" VerticalAlignment="Center" />
                                 <CheckBox x:Name="SoundFeedbackCheck" Grid.Column="3" Style="{StaticResource ToggleSwitch}" IsChecked="True" VerticalAlignment="Center"
@@ -676,20 +676,37 @@
                     <!-- Notifications -->
                     <TextBlock Text="Notifications" Style="{StaticResource SectionLabel}" />
                     <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,24">
-                        <Grid Style="{StaticResource SettingRow}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="32" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="&#xEA8F;" Style="{StaticResource Icon}" HorizontalAlignment="Left" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Show a notification when done" FontWeight="SemiBold" />
-                                <TextBlock Text="A small card in the corner with Open and the result size" Style="{StaticResource Caption}" Margin="0,2,0,0" />
-                            </StackPanel>
-                            <CheckBox x:Name="ShowToastCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="True" VerticalAlignment="Center"
-                                      Checked="OnSettingChanged" Unchecked="OnSettingChanged" />
-                        </Grid>
+                        <StackPanel>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="32" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="&#xEA8F;" Style="{StaticResource Icon}" HorizontalAlignment="Left" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Show a notification when done" FontWeight="SemiBold" />
+                                    <TextBlock Text="A small card in the corner with Open and the result size" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="ShowToastCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="True" VerticalAlignment="Center"
+                                          Checked="OnSettingChanged" Unchecked="OnSettingChanged" />
+                            </Grid>
+                            <Border Style="{StaticResource RowDivider}" />
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="32" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="&#xE753;" Style="{StaticResource Icon}" HorizontalAlignment="Left" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Check for announcements" FontWeight="SemiBold" />
+                                    <TextBlock Text="Fetch public updates; existing history stays on this PC" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="AnnouncementCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="True" VerticalAlignment="Center"
+                                          Checked="OnSettingChanged" Unchecked="OnSettingChanged" />
+                            </Grid>
+                        </StackPanel>
                     </Border>
 
                     <!-- System -->

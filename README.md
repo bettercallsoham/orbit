@@ -10,11 +10,11 @@ Click here to [Download](https://github.com/bettercallsoham/orbit/releases/downl
 - Navigate the wheel with arrow keys, confirm with Enter, or cancel with Esc.
 - See recent activity, progress, results, and actionable errors on Home.
 - Configure output location, wheel behavior, sound, notifications, accessibility, and optional engines.
-- Save named presets, automate batches through CLI/JSON manifests, inspect file properties, remove supported JPEG GPS metadata, and export bounded video frame sequences. See [productivity workflows](docs/PRODUCTIVITY.md).
+- Save named presets, automate batches through CLI/JSON manifests, inspect file properties with optional local previews, remove supported JPEG GPS metadata, and export bounded video frame sequences. See [productivity workflows](docs/PRODUCTIVITY.md).
 
 Drop or select multiple files to process them as a batch. The wheel offers operations common to the selection; folders are not expanded for conversions. The batch window shows an outcome for each input, overall progress, cancellation, retry for failed inputs, and output locations. Archive packs the selected items together; Merge PDFs lets you review their order before combining them. Available actions depend on the selected formats and installed tools.
 
-Image tools include pixel or percentage resizing with aspect-ratio control. PDF image export supports page ranges and 36–600 DPI; pages render on white. PDF-to-PPTX creates picture slides using installed PowerPoint, rather than editable text. Animated GIF edits require FFmpeg to preserve frames. Existing single-file CLI commands remain supported; batch CLI automation is separate future work.
+Image tools include pixel or percentage resizing with aspect-ratio control. PDF image export supports page ranges and 36–600 DPI; pages render on white. PDF-to-PPTX creates picture slides using installed PowerPoint, rather than editable text. Animated GIF edits require FFmpeg to preserve frames. Existing single-file and batch CLI commands remain supported.
 
 ## Requirements
 
@@ -55,7 +55,7 @@ Update checks are manual under **Settings > System** and use [Orbit's GitHub rel
 
 ## Privacy and network use
 
-Orbit keeps selected files, file paths, conversion results, settings, and notification history on your computer. Its own network code uses GET requests to fetch the public [announcement feed](docs/notifications.md) at startup and at most once every six hours, and to check GitHub releases when you select **Check for updates**. Installing an update downloads the release executable and checksum. These requests do not include file contents, filenames, paths, conversion history, or settings. There is no analytics or telemetry code.
+Orbit keeps selected files, file paths, conversion results, settings, and notification history on your computer. When **Check for announcements** is enabled under Settings > Notifications, Orbit uses a GET request to fetch the public [announcement feed](docs/notifications.md) at startup and at most once every six hours. Turn it off to stop future feed checks; existing history stays available locally. Orbit checks GitHub releases only when you select **Check for updates**. Installing an update downloads the release executable and checksum. These requests do not include file contents, filenames, paths, conversion history, or settings. There is no analytics or telemetry code.
 
 Orbit opens a website in your default browser only when you choose a link, such as a notification action, the GitHub star link, an About link, a Google Drive shortcut, or a download page. Opening a Google Drive shortcut sends the URL or document ID stored in that shortcut to Google through your browser. Optional tool installation uses winget or downloads Guetzli when you request it. The headless browser used for HTML, Markdown, and SVG rendering is configured with an unavailable local proxy and blocked DNS resolution to prevent page-origin HTTP(S) requests. Other optional programs, including Microsoft Office, LibreOffice, and FFmpeg, process files locally, but Orbit cannot guarantee how those separate programs handle external references inside a document or media file. Opening an exported HTML file in your own browser may also load resources referenced by that file. Avoid those workflows with untrusted files when strict offline processing is required.
 

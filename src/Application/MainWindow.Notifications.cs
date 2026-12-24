@@ -34,6 +34,12 @@ public partial class MainWindow
         int unread = _remoteNotifications.UnreadCount;
         NotificationBadge.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         NotificationBadgeText.Text = unread > 99 ? "99+" : unread.ToString();
+        if (!_settingsService.Current.FetchAnnouncements)
+        {
+            _currentBannerId = null;
+            RemoteNotificationBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
         if (_currentBannerId != null && _remoteNotifications.Find(_currentBannerId) is not { IsRead: false })
         {
             _currentBannerId = null;

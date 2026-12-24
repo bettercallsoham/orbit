@@ -84,6 +84,7 @@ namespace Orbit
             CustomDirPanel.Visibility = s.SaveInSameDirectory ? Visibility.Collapsed : Visibility.Visible;
             CustomDirBox.Text = s.CustomOutputDirectory;
             ShowToastCheck.IsChecked = s.ShowToastOnComplete;
+            AnnouncementCheck.IsChecked = s.FetchAnnouncements;
             OverwriteCheck.IsChecked = s.OverwriteExisting;
 
             WheelScaleSlider.Value = s.WheelScale;
@@ -471,6 +472,7 @@ namespace Orbit
                 {
                     var option = PlaygroundWheel.Items[PlaygroundWheel.HoveredIndex];
                     var files = _playgroundFiles;
+                    SoundService.Instance.Play(UiSound.Select, PlaygroundWheel.ActiveTemplate);
                     OnCancelPlaygroundWheel(this, new RoutedEventArgs());
                     e.Handled = true;
                     await ProcessSelectionAsync(files, option);
@@ -498,6 +500,7 @@ namespace Orbit
                 {
                     var opt = PlaygroundWheel.Items[idx];
                     var files = _playgroundFiles;
+                    SoundService.Instance.Play(UiSound.Select, PlaygroundWheel.ActiveTemplate);
                     OnCancelPlaygroundWheel(this, new RoutedEventArgs());
                     await ProcessSelectionAsync(files, opt);
                 }
@@ -555,15 +558,18 @@ namespace Orbit
             PlaygroundWheelContainer.Visibility = Visibility.Visible;
 
             var items = OperationRegistry.Query(_playgroundFiles, WheelMode.Convert).Select(item => item.ToWheelItem()).ToList();
+            PlaygroundWheel.PlaySounds = false;
             PlaygroundWheel.Items = items;
             PlaygroundWheel.CurrentMode = WheelMode.Convert;
             PlaygroundWheel.HoveredIndex = -1;
+            PlaygroundWheel.PlaySounds = true;
 
             if (_playgroundFiles.Count == 1) PlaygroundWheel.SetFile(filePath, "Click an option");
             else PlaygroundWheel.SetMessage("\uE8A5", $"{_playgroundFiles.Count} selected", "Choose a common format");
 
             PlaygroundInstructions.Text = $"{(_playgroundFiles.Count == 1 ? Path.GetFileName(filePath) : $"{_playgroundFiles.Count} selected items")} · {items.Count} common options. 1 Convert / 2 Tools / 3 Actions. Arrows + Enter to choose.";
             PlaygroundWheel.Focus();
+            SoundService.Instance.Play(UiSound.Open, PlaygroundWheel.ActiveTemplate);
         }
 
         private void OnCancelPlaygroundWheel(object sender, RoutedEventArgs e)
@@ -634,6 +640,7 @@ namespace Orbit
             var s = _settingsService.Current;
             s.SaveInSameDirectory = SaveSameDirRadio.IsChecked == true;
             s.ShowToastOnComplete = ShowToastCheck.IsChecked == true;
+            s.FetchAnnouncements = AnnouncementCheck.IsChecked == true;
             s.OverwriteExisting = OverwriteCheck.IsChecked == true;
             s.SoundFeedbackEnabled = SoundFeedbackCheck.IsChecked == true;
             s.CloseWheelOnKeyRelease = CloseOnReleaseCheck.IsChecked == true;
@@ -654,6 +661,11 @@ namespace Orbit
             }
 
             _settingsService.SaveSettings(s);
+            if (ReferenceEquals(sender, AnnouncementCheck))
+            {
+                RefreshRemoteNotificationUi();
+                if (s.FetchAnnouncements && _remoteNotifications != null) _ = _remoteNotifications.FetchIfDueAsync();
+            }
         }
 
         private void OnWheelScaleSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -860,7 +872,7 @@ namespace Orbit
 
         private void OnTestSoundClick(object sender, RoutedEventArgs e)
         {
-            SoundService.Instance.PlayTick();
+            SoundService.Instance.Play(UiSound.Tick, TemplateManager.Instance.Current, force: true);
         }
 
         #endregion

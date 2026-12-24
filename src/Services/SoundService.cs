@@ -21,13 +21,11 @@ namespace Orbit.Services
     }
 
     /// <summary>
-    /// Short UI sounds. Each template picks a synthesized pack (or its own .wav files); sounds are generated once
-    /// and kept in unmanaged memory, because PlaySound reads an SND_ASYNC buffer after the call returns and a
-    /// managed array could be moved by the GC mid-playback.
+    /// Short UI sounds. A single background worker plays each clip to completion so rapid wheel
+    /// events cannot cut off the preceding click. Hover ticks are coalesced to avoid a backlog.
     /// </summary>
     public sealed class SoundService
     {
-        private const uint SND_ASYNC = 0x0001;
         private const uint SND_NODEFAULT = 0x0002;
         private const uint SND_MEMORY = 0x0004;
         private const int SampleRate = 44100;
@@ -42,10 +40,34 @@ namespace Orbit.Services
         public static readonly string[] Packs = { "click", "glass", "bubble", "synth", "soft", "none" };
 
         private readonly Dictionary<string, IntPtr> _cache = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private long _lastTickMs = -1000;
+        private readonly object _gate = new();
+        private readonly Queue<SoundRequest> _pending = new();
+        private readonly Func<UiSound, IntPtr, bool> _playBlocking;
+        private bool _draining;
+        private bool _isEnabled = true;
 
-        public bool IsEnabled { get; set; } = true;
+        private readonly record struct SoundRequest(UiSound Sound, IntPtr Buffer, bool Force);
+
+        public SoundService() : this((_, buffer) => PlaySound(buffer, IntPtr.Zero, SND_MEMORY | SND_NODEFAULT)) { }
+        internal SoundService(Func<UiSound, IntPtr, bool> playBlocking) => _playBlocking = playBlocking;
+
+        public bool IsEnabled
+        {
+            get { lock (_gate) return _isEnabled; }
+            set
+            {
+                lock (_gate)
+                {
+                    _isEnabled = value;
+                    if (!value)
+                    {
+                        var keep = _pending.Where(request => request.Force).ToArray();
+                        _pending.Clear();
+                        foreach (var request in keep) _pending.Enqueue(request);
+                    }
+                }
+            }
+        }
 
         public void PlayTick() => Play(UiSound.Tick);
         public void PlaySwitch() => Play(UiSound.Switch);
@@ -54,29 +76,68 @@ namespace Orbit.Services
 
         public void Play(UiSound sound, WheelTemplate template, bool force = false)
         {
-            if (!IsEnabled && !force) return;
-
-            // Sweeping across a wheel fires a hover per option; past ~40 a second they blur into a buzz
-            if (sound == UiSound.Tick)
+            lock (_gate)
             {
-                long now = _clock.ElapsedMilliseconds;
-                if (now - _lastTickMs < 24) return;
-                _lastTickMs = now;
+                if (!_isEnabled && !force) return;
+                // A fixed time throttle can suppress a deliberate move to the next
+                // option. Keep at most one hover cue waiting instead.
+                if (sound == UiSound.Tick)
+                {
+                    if (_pending.Any(request => request.Sound == UiSound.Tick)) return;
+                }
+                IntPtr buffer = Resolve(sound, template);
+                if (buffer == IntPtr.Zero) return;
+                if (sound is UiSound.Open or UiSound.Select)
+                {
+                    // A newly opened wheel or committed action supersedes stale hover cues.
+                    _pending.Clear();
+                }
+                else if (sound != UiSound.Tick && _pending.Count > 0)
+                {
+                    var keep = _pending.Where(request => request.Sound != UiSound.Tick).ToArray();
+                    _pending.Clear();
+                    foreach (var request in keep) _pending.Enqueue(request);
+                }
+                if (_pending.Count >= 3) _pending.Dequeue();
+                _pending.Enqueue(new SoundRequest(sound, buffer, force));
+                if (_draining) return;
+                _draining = true;
+                _ = Task.Run(Drain);
             }
+        }
 
-            IntPtr buffer = Resolve(sound, template);
-            if (buffer == IntPtr.Zero) return;
-            try
+        private void Drain()
+        {
+            while (true)
             {
-                PlaySound(buffer, IntPtr.Zero, SND_ASYNC | SND_MEMORY | SND_NODEFAULT);
+                SoundRequest request;
+                lock (_gate)
+                {
+                    if (_pending.Count == 0) { _draining = false; return; }
+                    request = _pending.Dequeue();
+                    if (!_isEnabled && !request.Force) continue;
+                }
+                try
+                {
+                    if (!_playBlocking(request.Sound, request.Buffer))
+                        Debug.WriteLine($"Wheel sound device rejected {request.Sound} (Win32 error {Marshal.GetLastWin32Error()}).");
+                }
+                catch (Exception ex)
+                {
+                    // Audio is optional UI feedback. A device/driver failure must not leave
+                    // the worker stuck or stop the wheel from accepting further input.
+                    Debug.WriteLine($"Wheel sound playback failed: {ex}");
+                }
             }
-            catch (DllNotFoundException) { }
-            catch (EntryPointNotFoundException) { }
         }
 
         private IntPtr Resolve(UiSound sound, WheelTemplate template)
         {
-            if (template.Id == BuiltInTemplates.DefaultId && sound is UiSound.Tick or UiSound.Select)
+            var s = template.Sounds ?? new WheelSounds();
+            // The bundled click is the identity sound of Orbit's built-in wheel, including open
+            // and mode changes. Imported templates retain their own sound files and packs.
+            if (template.Source == TemplateSource.BuiltIn && template.Id == BuiltInTemplates.DefaultId &&
+                !string.Equals(s.Pack, "none", StringComparison.OrdinalIgnoreCase) && s.Volume > 0)
             {
                 const string key = "orbit:click_audio.wav";
                 if (!_cache.TryGetValue(key, out var bundled))
@@ -87,7 +148,6 @@ namespace Orbit.Services
                 if (bundled != IntPtr.Zero) return bundled;
             }
 
-            var s = template.Sounds ?? new WheelSounds();
             string? custom = sound switch
             {
                 UiSound.Tick => s.Tick,

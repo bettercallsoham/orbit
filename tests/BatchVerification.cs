@@ -33,7 +33,8 @@ internal static class BatchVerification
         string folder = Path.Combine(directory, "selected folder"); Directory.CreateDirectory(folder);
         var convert = new WheelItem { Id = "jpg", Extension = "jpg", Title = "JPG", Mode = WheelMode.Convert };
         var mixed = await new BatchService(engine).RunAsync(new[] { png, paths[0], missing, folder }, convert, settings);
-        Check(mixed.Succeeded == 1 && mixed.Skipped == 2 && mixed.Failed == 1, "mixed/disappeared/folder outcomes");
+        Check(mixed.Succeeded == 1 && mixed.Skipped == 2 && mixed.Failed == 1,
+            "mixed/disappeared/folder outcomes: " + string.Join(" | ", mixed.Jobs.Select(job => $"{Path.GetFileName(job.SourcePath)}={job.State}: {job.ErrorMessage}")));
         var unify = new WheelItem { Id = "png", Extension = "png", Title = "PNG", Mode = WheelMode.Convert };
         Check(OperationRegistry.Query(new[] { png, mixed.Jobs[0].TargetPath }, WheelMode.Convert).Any(item => item.Id == "png"), "already-target inputs hid a useful common format");
         var unified = await new BatchService(engine).RunAsync(new[] { png, mixed.Jobs[0].TargetPath }, unify, settings);

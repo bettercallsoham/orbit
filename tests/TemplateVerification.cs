@@ -38,10 +38,26 @@ namespace Orbit.Tests
             using (var click = Application.GetResourceStream(new Uri("pack://application:,,,/resources/Audio/click_audio.wav"))?.Stream
                 ?? throw new Exception("Bundled click sound is missing"))
             {
-                Span<byte> header = stackalloc byte[12];
-                if (click.Read(header) != header.Length ||
-                    !header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("WAVE"u8))
+                using var memory = new MemoryStream(); click.CopyTo(memory);
+                byte[] bytes = memory.ToArray();
+                if (bytes.Length < 44 || !bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) ||
+                    !bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8))
                     throw new Exception("Bundled click sound is not a valid WAV resource");
+                int data = 12, peak = 0;
+                while (data + 8 <= bytes.Length)
+                {
+                    int length = BitConverter.ToInt32(bytes, data + 4);
+                    if (length < 0 || data + 8L + length > bytes.Length) throw new Exception("Bundled click WAV has a malformed chunk.");
+                    if (bytes.AsSpan(data, 4).SequenceEqual("data"u8))
+                    {
+                        if (length < 100 || length % 2 != 0) throw new Exception("Bundled click WAV has no usable samples.");
+                        for (int offset = data + 8; offset < data + 8 + length; offset += 2)
+                            peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(bytes, offset)));
+                        break;
+                    }
+                    data += 8 + length + (length & 1);
+                }
+                if (peak < 20_000) throw new Exception("Bundled click WAV is too quiet for wheel feedback.");
             }
             using (var font = Application.GetResourceStream(new Uri("pack://application:,,,/resources/Fonts/Anton-Regular.ttf"))?.Stream
                 ?? throw new Exception("Bundled Anton font is missing"))
@@ -55,9 +71,60 @@ namespace Orbit.Tests
             if (!headingFace.TryGetGlyphTypeface(out var headingGlyphs) ||
                 !headingGlyphs.FontUri.ToString().Contains("Anton-Regular.ttf", StringComparison.OrdinalIgnoreCase))
                 throw new Exception($"Orbit headings did not resolve to the bundled Anton font ({headingGlyphs?.FontUri})");
-            SoundService.Instance.Play(UiSound.Tick, manager.Current, force: true);
-            SoundService.Instance.Play(UiSound.Select, manager.Current, force: true);
+            foreach (UiSound sound in Enum.GetValues<UiSound>())
+                SoundService.Instance.Play(sound, manager.Current, force: true);
             Console.WriteLine("     Bundled click resource and playback path: OK");
+
+            using (var started = new System.Threading.ManualResetEventSlim())
+            using (var release = new System.Threading.ManualResetEventSlim())
+            {
+                var played = new System.Collections.Concurrent.ConcurrentQueue<UiSound>();
+                var queued = new SoundService((sound, _) =>
+                {
+                    played.Enqueue(sound);
+                    if (sound == UiSound.Open) { started.Set(); release.Wait(TimeSpan.FromSeconds(2)); }
+                    return true;
+                });
+                queued.Play(UiSound.Open, manager.Current, force: true);
+                if (!started.Wait(TimeSpan.FromSeconds(2))) throw new Exception("Wheel sound worker did not start.");
+                queued.Play(UiSound.Tick, manager.Current, force: true);
+                queued.Play(UiSound.Switch, manager.Current, force: true);
+                queued.Play(UiSound.Select, manager.Current, force: true);
+                release.Set();
+                if (!System.Threading.SpinWait.SpinUntil(() => played.Contains(UiSound.Select), TimeSpan.FromSeconds(2)))
+                    throw new Exception("Wheel selection sound was lost during rapid interactions.");
+                if (!played.SequenceEqual(new[] { UiSound.Open, UiSound.Select }))
+                    throw new Exception("Older hover or mode sounds delayed the selected action.");
+            }
+            Console.WriteLine("     Serialized wheel sounds preserve open and selection cues: OK");
+
+            using (var started = new System.Threading.ManualResetEventSlim())
+            using (var release = new System.Threading.ManualResetEventSlim())
+            {
+                var played = new System.Collections.Concurrent.ConcurrentQueue<UiSound>();
+                var queued = new SoundService((sound, _) =>
+                {
+                    played.Enqueue(sound);
+                    if (sound == UiSound.Open) { started.Set(); release.Wait(TimeSpan.FromSeconds(2)); }
+                    return true;
+                });
+                queued.Play(UiSound.Open, manager.Current, force: true);
+                if (!started.Wait(TimeSpan.FromSeconds(2))) throw new Exception("Wheel sound worker did not start.");
+                queued.Play(UiSound.Tick, manager.Current, force: true);
+                release.Set();
+                if (!System.Threading.SpinWait.SpinUntil(() => played.Contains(UiSound.Tick), TimeSpan.FromSeconds(2)))
+                    throw new Exception("The first wheel movement sound was lost after opening.");
+            }
+            {
+                int ticks = 0;
+                var queued = new SoundService((sound, _) => { if (sound == UiSound.Tick) System.Threading.Interlocked.Increment(ref ticks); return true; });
+                for (int i = 0; i < 3; i++)
+                {
+                    queued.Play(UiSound.Tick, manager.Current, force: true);
+                    if (!System.Threading.SpinWait.SpinUntil(() => System.Threading.Volatile.Read(ref ticks) == i + 1, TimeSpan.FromSeconds(2)))
+                        throw new Exception("A deliberate wheel hover was lost after the previous cue finished.");
+                }
+            }
 
             foreach (var t in manager.Templates.ToList()) RenderAll(t);
             Console.WriteLine($"     {builtIns} built-ins render in all modes at 60% and 100%");

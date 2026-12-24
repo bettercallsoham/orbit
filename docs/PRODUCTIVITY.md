@@ -57,7 +57,7 @@ Options files are limited to 128 KB and reject password fields. They cannot supp
 
 ## File Info and GPS removal
 
-**Tools → File Info** opens a read-only properties window for the selection. It shows basic filesystem properties and available image, PDF or media details. Folder inspection does not enumerate contents. The CLI can request the same data using `--operation tool_info --json`. Inspection does not automatically copy metadata to the clipboard or create reports on disk.
+**Tools → File Info** opens a read-only properties window for the selection. It shows basic filesystem properties and available image, PDF or media details. For one image, **Show preview** loads a bounded first-frame thumbnail; for a PDF it shows up to 4,000 characters of first-page text. Scanned PDFs may have no text. **Hide preview** releases the displayed image. Folder inspection does not enumerate contents. The CLI can request the same data using `--operation tool_info --json`. Inspection does not automatically copy metadata to the clipboard or create reports on disk.
 
 **Tools → Remove GPS** is available for JPEG aliases. It creates a separate copy and removes standard EXIF GPS directories and XMP fields whose names start with GPS. The compressed JPEG image scan, segment positions, orientation, camera tags and other metadata stay intact. A file with no supported GPS data is copied unchanged.
 

@@ -53,7 +53,18 @@ namespace Orbit.Tests
             metadata.Show();
             var until = DateTime.UtcNow.AddSeconds(3);
             while (!metadata.HasResult && DateTime.UtcNow < until) PumpFor(TimeSpan.FromMilliseconds(30));
-            Save((FrameworkElement)metadata.Content, Path.Combine(outDir, "metadata.png"), Color.FromRgb(0x15, 0x18, 0x20)); metadata.Close();
+            Save((FrameworkElement)metadata.Content, Path.Combine(outDir, "metadata.png"), Color.FromRgb(0x15, 0x18, 0x20));
+            var previewButton = FindVisual<Button>(metadata, button => Equals(button.Content, "Show preview"))
+                ?? throw new InvalidOperationException("File information preview action is missing.");
+            previewButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            until = DateTime.UtcNow.AddSeconds(3);
+            while (!metadata.HasPreview && DateTime.UtcNow < until)
+                PumpFor(TimeSpan.FromMilliseconds(30));
+            if (!metadata.HasPreview)
+                throw new InvalidOperationException("File information preview did not load.");
+            Save((FrameworkElement)metadata.Content, Path.Combine(outDir, "metadata-preview.png"), Color.FromRgb(0x15, 0x18, 0x20));
+            previewButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            metadata.Close();
             Controls.RadialWheelCanvas.ReduceMotion = true;
             settings.Current.NotificationHistory.Add(new RemoteNotification
             {
@@ -449,6 +460,17 @@ namespace Orbit.Tests
             enc.Frames.Add(BitmapFrame.Create(rtb));
             using var fs = File.Create(path);
             enc.Save(fs);
+        }
+
+        private static T? FindVisual<T>(DependencyObject root, Func<T, bool> match) where T : DependencyObject
+        {
+            if (root is T found && match(found)) return found;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = FindVisual(VisualTreeHelper.GetChild(root, i), match);
+                if (child != null) return child;
+            }
+            return null;
         }
 
         private static void PumpFor(TimeSpan duration)

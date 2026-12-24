@@ -7,6 +7,12 @@ using Orbit.Services;
 
 namespace Orbit.Wheel
 {
+    /// <summary>Version of Orbit's public renderer contract. Version 1 keeps the existing IWheelRenderer and WheelFrame shape.</summary>
+    public static class WheelRendererApi
+    {
+        public const int CurrentVersion = 1;
+    }
+
     /// <summary>
     /// Draws a wheel. This is the plugin adapter: a community .dll can ship any number of public classes that
     /// implement it (with a parameterless constructor), and a template selects one by <see cref="Id"/>.

@@ -47,6 +47,11 @@ public static class RemoteNotificationVerification
             FirstSeenUtc = now
         });
         var service = new RemoteNotificationService(settings);
+        settings.Current.FetchAnnouncements = false;
+        service.FetchIfDueAsync().GetAwaiter().GetResult();
+        Require(settings.Current.LastNotificationAttemptUtc == null &&
+                settings.Current.NotificationHistory.Count == 1,
+                "Turning off announcements changed history or attempted a fetch.");
         Require(service.NextBanner(now) == null, "A read notification was offered as a new prompt.");
         settings.Current.NotificationHistory[0].IsRead = false;
         Require(service.NextBanner(now)?.Id == "already-read", "An unread notification was not offered.");

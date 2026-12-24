@@ -293,6 +293,7 @@ namespace Orbit.Views
 
             if (_demoMode)
             {
+                if (WheelCanvas.HoveredIndex >= 0) SoundService.Instance.Play(UiSound.Select, WheelCanvas.ActiveTemplate);
                 Dismiss();
                 return;
             }
