@@ -303,11 +303,15 @@
                         <RowDefinition x:Name="ActivityRow" Height="Auto" MinHeight="136" />
                     </Grid.RowDefinitions>
 
-                    <!-- The active task owns the largest area -->
+                    <!-- Keep the guide and activity available beside the compact file wheel. -->
                     <Border x:Name="PlaygroundPanel" Grid.Row="0" MinHeight="190" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" AllowDrop="True"
                             DragEnter="OnPlaygroundDragEnter" DragOver="OnPlaygroundDragOver"
                             DragLeave="OnPlaygroundDragLeave" Drop="OnPlaygroundDrop">
                         <Grid Margin="24,20,24,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
@@ -358,18 +362,18 @@
                             </Grid>
 
                             <!-- Loaded: interactive wheel -->
-                            <Grid x:Name="PlaygroundWheelContainer" Grid.Row="1" Visibility="Collapsed">
+                            <Grid x:Name="PlaygroundWheelContainer" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Width="240" Margin="20,0,0,0" Visibility="Collapsed">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <!-- Preview always fills the panel; the Size setting only affects the on-screen overlay -->
-                                <Viewbox Grid.Row="0" Stretch="Uniform">
+                                <!-- Bound the Home preview independently of the floating wheel size. -->
+                                <Viewbox Grid.Row="0" Width="240" Height="240" Stretch="Uniform" StretchDirection="DownOnly">
                                     <controls:RadialWheelCanvas x:Name="PlaygroundWheel" Width="460" Height="460" Focusable="True" FocusVisualStyle="{StaticResource OrbitFocusVisual}" />
                                 </Viewbox>
                                 <Grid Grid.Row="1" Margin="0,10,0,0">
                                     <TextBlock x:Name="PlaygroundInstructions" Style="{StaticResource Caption}" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,90,0" />
+                                               TextWrapping="Wrap" Margin="0,0,62,0" FontSize="11" />
                                     <Button Content="Close" Click="OnCancelPlaygroundWheel" HorizontalAlignment="Right" Padding="12,5" />
                                 </Grid>
                             </Grid>

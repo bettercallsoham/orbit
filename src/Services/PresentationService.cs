@@ -20,6 +20,17 @@ namespace Orbit.Services
     public static class PresentationService
     {
         public const int SecondsPerSlide = 5;
+        public static async Task PdfToPictureSlidesAsync(string source, string target, Orbit.Models.PdfExportOptions? options)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "orbit-picture-slides-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var pages = await PdfRenderService.RenderPagesToPngAsync(source, (number, _) => Path.Combine(directory, $"page-{number}.png"), export: options);
+                await DocumentEngine.CreatePictureSlidesAsync(pages, target);
+            }
+            finally { OutputService.Delete(directory); }
+        }
 
         /// <summary>Exports the deck to a temporary PDF, runs <paramref name="work"/> on it, then deletes it.</summary>
         public static async Task<T> WithPdfAsync<T>(string src, Func<string, Task<T>> work)

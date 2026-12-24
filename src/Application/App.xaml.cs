@@ -84,6 +84,12 @@ namespace Orbit
                 Shutdown();
                 return;
             }
+            if (e.Args.Length > 1 && e.Args[0] == "--snapshot-core")
+            {
+                Tests.SnapshotRunner.RunCore(e.Args[1]);
+                Shutdown();
+                return;
+            }
 
             if (Array.IndexOf(e.Args, Services.InstallService.UninstallArg) >= 0)
             {

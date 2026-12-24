@@ -37,11 +37,12 @@ namespace Orbit.Services
             var results = new List<string>();
             try
             {
+                string? pointedPath = null;
                 var underCursor = AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY));
                 if (FindRow(underCursor) is { } row && PathOf(row) is { } path)
                 {
-                    results.Add(path);
-                    return results;
+                    if (!HasClass(row, "selected")) { results.Add(path); return results; }
+                    pointedPath = path;
                 }
 
                 var root = AutomationElement.FromHandle(topLevel);
@@ -58,6 +59,7 @@ namespace Orbit.Services
                     if (!HasClass(r, "selected")) continue;
                     if (PathOf(r) is { } p && !results.Contains(p)) results.Add(p);
                 }
+                if (results.Count == 0 && pointedPath != null) results.Add(pointedPath);
 
                 // Nothing was under the cursor at first because the tree didn't exist yet: try that again
                 if (results.Count == 0 && FindRow(AutomationElement.FromPoint(new System.Windows.Point(cursorX, cursorY))) is { } late && PathOf(late) is { } lp)

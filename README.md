@@ -11,7 +11,9 @@ Click here to [Download](https://github.com/bettercallsoham/orbit/releases/downl
 - See recent activity, progress, results, and actionable errors on Home.
 - Configure output location, wheel behavior, sound, notifications, accessibility, and optional engines.
 
-Orbit processes one dropped file at a time and tells you when a multi-file drop contains more. File availability and action choices depend on the selected format and installed tools.
+Drop or select multiple files to process them as a batch. The wheel offers operations common to the selection; folders are not expanded for conversions. The batch window shows an outcome for each input, overall progress, cancellation, retry for failed inputs, and output locations. Archive packs the selected items together; Merge PDFs lets you review their order before combining them. Available actions depend on the selected formats and installed tools.
+
+Image tools include pixel or percentage resizing with aspect-ratio control. PDF image export supports page ranges and 36–600 DPI; pages render on white. PDF-to-PPTX creates picture slides using installed PowerPoint, rather than editable text. Animated GIF edits require FFmpeg to preserve frames. Existing single-file CLI commands remain supported; batch CLI automation is separate future work.
 
 ## Requirements
 
@@ -43,6 +45,8 @@ The development build creates `Orbit.exe` and companion files under `bin\Debug\n
 2. In Explorer, drag a file and press the configured key for Convert, Tools, or Actions to open the wheel.
 3. Select an action with the pointer or arrow keys and Enter. Press Esc to close the wheel.
 4. Review progress and results in Recent Activity. Adjust output and shortcut preferences in Settings.
+
+In the Home playground, drop a selection and use **1** for Convert, **2** for Tools, or **3** for Actions. Use the arrow keys and Enter to choose. Compression options are shared per file kind; resize and PDF export choices are shared across compatible inputs. Crop, trim and password dialogs collect input separately for each file. Canceling preparation starts no conversions. Once a batch starts, closing its window cancels pending work and allows safe cleanup to finish.
 
 Closing the main window hides Orbit in the system tray; the configured wheel shortcuts continue working. Click the tray icon or select **Open Orbit** from its menu to return. Select **Exit** from that menu to stop Orbit completely.
 

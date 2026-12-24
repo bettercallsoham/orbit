@@ -35,13 +35,15 @@ namespace Orbit
                 return 0;
             }
 
-            var item = items.FirstOrDefault(i => i.Mode == WheelMode.Convert && string.Equals(i.Extension, choice, StringComparison.OrdinalIgnoreCase))
+            string normalizedChoice = FormatRegistry.NormalizeExtension(choice);
+            var item = items.FirstOrDefault(i => i.Mode == WheelMode.Convert && string.Equals(i.Extension, normalizedChoice, StringComparison.OrdinalIgnoreCase))
                        ?? items.FirstOrDefault(i => string.Equals(i.Id, choice, StringComparison.OrdinalIgnoreCase));
             if (item == null)
             {
                 Console.Error.WriteLine($"'{choice}' isn't offered for {Path.GetFileName(file)}. Run without a format to see the choices.");
                 return 2;
             }
+            if (item.UnavailableReason != null) { Console.Error.WriteLine(item.UnavailableReason); return 2; }
 
             var settings = new SettingsService().Current;
             if (outDir != null)

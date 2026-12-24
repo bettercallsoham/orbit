@@ -40,6 +40,53 @@ namespace Orbit.Services
     /// </summary>
     public static class ArchiveWriter
     {
+        /// <summary>Packs an explicitly selected set under distinct top-level names; never follows directory links.</summary>
+        public static async Task CreateSelectionAsync(IReadOnlyList<string> inputs, string target, ArchiveOptions options, IProgress<double>? progress = null)
+        {
+            string stage = Path.Combine(Path.GetTempPath(), "orbit-selection-" + Guid.NewGuid().ToString("N"));
+            foreach (string input in inputs.Where(Directory.Exists))
+            {
+                string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input)) + Path.DirectorySeparatorChar;
+                if (stage.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Choose narrower folders: the archive staging directory cannot be inside a selected folder.");
+            }
+            Directory.CreateDirectory(stage);
+            try
+            {
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string input in inputs)
+                {
+                    JobExecution.Token.ThrowIfCancellationRequested();
+                    string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(input));
+                    if (string.IsNullOrEmpty(name)) throw new IOException("Select files or named folders rather than drive roots.");
+                    string distinct = name;
+                    for (int n = 1; !names.Add(distinct); n++) distinct = $"{Path.GetFileNameWithoutExtension(name)}_{n}{Path.GetExtension(name)}";
+                    await CopySelectionEntryAsync(input, Path.Combine(stage, distinct));
+                }
+                await CreateAsync(stage, target, options, progress);
+            }
+            finally { OutputService.Delete(stage); }
+        }
+
+        private static async Task CopySelectionEntryAsync(string source, string destination)
+        {
+            JobExecution.Token.ThrowIfCancellationRequested();
+            var attributes = File.GetAttributes(source);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Archive selections cannot follow links. Select the actual files or folders instead.");
+            if ((attributes & FileAttributes.Directory) != 0)
+            {
+                Directory.CreateDirectory(destination);
+                foreach (string entry in Directory.EnumerateFileSystemEntries(source))
+                    await CopySelectionEntryAsync(entry, Path.Combine(destination, Path.GetFileName(entry)));
+            }
+            else
+            {
+                await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+                await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
+                await input.CopyToAsync(output, JobExecution.Token);
+            }
+        }
         private static readonly string[] NoMethods = Array.Empty<string>();
 
         public static readonly IReadOnlyList<ArchiveFormat> Formats = new List<ArchiveFormat>

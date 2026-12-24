@@ -7,12 +7,46 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Orbit.Models;
 
 namespace Orbit.Services
 {
     /// <summary>Crop (images and videos) and trim (videos), plus the preview frames their dialogs show.</summary>
     public static class MediaEditService
     {
+        public static (int Width, int Height) ResizeDimensions(int width, int height, ResizeOptions options)
+        {
+            if (width <= 0 || height <= 0) throw new ArgumentException("The source image has invalid dimensions.");
+            double w, h;
+            if (options.Percent is { } percent)
+            {
+                if (!double.IsFinite(percent) || percent <= 0 || percent > 1000) throw new ArgumentException("Percentage must be greater than 0 and at most 1000.");
+                w = width * percent / 100; h = height * percent / 100;
+            }
+            else
+            {
+                if (options.Width < 0 || options.Height < 0 || options.Width == 0 && options.Height == 0)
+                    throw new ArgumentException("Enter a width or height greater than zero.");
+                if (!options.KeepAspectRatio && (options.Width == 0 || options.Height == 0))
+                    throw new ArgumentException("Enter both dimensions when aspect ratio is unlocked.");
+                double factor = Math.Min(options.Width > 0 ? (double)options.Width / width : double.PositiveInfinity,
+                    options.Height > 0 ? (double)options.Height / height : double.PositiveInfinity);
+                w = options.KeepAspectRatio ? width * factor : options.Width;
+                h = options.KeepAspectRatio ? height * factor : options.Height;
+            }
+            if (w > 32768 || h > 32768 || w * h > 60_000_000) throw new ArgumentException("The resized image is too large. Choose dimensions below 60 million pixels and 32768 per side.");
+            return (Math.Max(1, (int)Math.Round(w)), Math.Max(1, (int)Math.Round(h)));
+        }
+
+        public static async Task<string> ResizeImageAsync(string source, ResizeOptions options, string? ffmpeg, Func<string, string, string> targetFor)
+        {
+            var dimensions = await WithDecodedAsync<Tuple<int, int>>(source, ffmpeg, image => Tuple.Create(image.Bitmap.PixelWidth, image.Bitmap.PixelHeight))
+                ?? throw new InvalidOperationException("This image format cannot be read.");
+            var (width, height) = ResizeDimensions(dimensions.Item1, dimensions.Item2, options);
+            return await EditImageAsync(source, ffmpeg, targetFor, "_resized",
+                bitmap => new TransformedBitmap(bitmap, new ScaleTransform((double)width / bitmap.PixelWidth, (double)height / bitmap.PixelHeight)),
+                $"scale={width}:{height}:flags=lanczos");
+        }
         /// <summary>
         /// The image upright, exactly as Crop will cut it (crop rectangles are in these pixels), ready for the UI thread.
         /// Formats Windows can't decode go through FFmpeg. Null if neither can read it.
@@ -66,10 +100,11 @@ namespace Orbit.Services
         private static async Task<string> EditImageAsync(string src, string? ffmpeg, Func<string, string, string> targetFor, string suffix,
             Func<BitmapSource, BitmapSource> edit, string gifFilter)
         {
-            string ext = Path.GetExtension(src).TrimStart('.').ToLowerInvariant();
+            string ext = FormatRegistry.NormalizeExtension(Path.GetExtension(src));
 
-            if (ext == "gif" && ffmpeg != null && await IsAnimatedGifAsync(src))
+            if (ext == "gif" && await IsAnimatedGifAsync(src))
             {
+                if (ffmpeg == null) throw new InvalidOperationException("Install FFmpeg to edit this GIF without losing animation.");
                 string gif = targetFor("gif", suffix);
                 await MediaToolkit.RunAsync(ffmpeg, new[] { "-i", src, "-vf",
                     $"{gifFilter},split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse", gif });
@@ -114,6 +149,12 @@ namespace Orbit.Services
                         return target;
                     }
                     default:
+                        if (ext == "avif" && image.HasAlpha)
+                        {
+                            string alphaPng = targetFor("png", suffix);
+                            ImageCodec.SavePng(edited, alphaPng);
+                            return alphaPng;
+                        }
                         // WebP, AVIF, ICO…: Windows can't encode these, so FFmpeg re-encodes a lossless intermediate
                         intermediate = TempPng();
                         ImageCodec.SavePng(edited, intermediate);

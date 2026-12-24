@@ -30,6 +30,7 @@ namespace Orbit.Tests
                     var quick = new ConversionEngine();
                     var quickSettings = new AppSettings { SaveInSameDirectory = true };
                     if (Array.IndexOf(only, "foundation") >= 0) await FoundationVerification.RunAsync(tempDir);
+                    if (Array.IndexOf(only, "batch") >= 0) await BatchVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "markdown") >= 0) await MarkdownVerification.RunAsync(quick, quickSettings, tempDir, testPng);
                     if (Array.IndexOf(only, "notifications") >= 0) RemoteNotificationVerification.Run();
                     if (Array.IndexOf(only, "privacy") >= 0) await BrowserPrivacyVerification.RunAsync(tempDir);
@@ -50,6 +51,7 @@ namespace Orbit.Tests
 
                 // 2. Test FormatRegistry detection
                 await FoundationVerification.RunAsync(tempDir);
+                await BatchVerification.RunAsync(tempDir);
                 var cat = FormatRegistry.DetectCategory(testPng);
                 Console.WriteLine($"[2] FormatRegistry category detected: {cat}");
 

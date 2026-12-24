@@ -7,6 +7,14 @@ namespace Orbit.Services
 {
     public static class FormatRegistry
     {
+        public static string NormalizeExtension(string extension) => extension.TrimStart('.').ToLowerInvariant() switch
+        {
+            "jpeg" or "jfif" or "jif" => "jpg",
+            "tif" => "tiff",
+            "htm" => "html",
+            "mht" => "mhtml",
+            var value => value
+        };
         private const string WordGlyph = "\uE8A5";   // Document
         private const string SheetGlyph = "\uE80A";  // Grid
         private const string SlideGlyph = "\uE786";  // Slideshow
@@ -14,7 +22,7 @@ namespace Orbit.Services
         public static FileCategory DetectCategory(string? filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath)) return FileCategory.Other;
-            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            string ext = "." + NormalizeExtension(Path.GetExtension(filePath));
 
             return ext switch
             {
@@ -61,7 +69,7 @@ namespace Orbit.Services
             }
 
             FileCategory category = DetectCategory(filePath);
-            string currentExt = string.IsNullOrWhiteSpace(filePath) ? "" : Path.GetExtension(filePath).TrimStart('.').ToUpperInvariant();
+            string currentExt = NormalizeExtension(Path.GetExtension(filePath)).ToUpperInvariant();
 
             // Google Drive shortcuts (.gdoc/.gsheet/.gslides) hold only a link; the document lives online
             if (currentExt is "GDOC" or "GSHEET" or "GSLIDES")
@@ -125,6 +133,7 @@ namespace Orbit.Services
                     break;
 
                 case FileCategory.Document when currentExt == "PDF":
+                    AddIfDifferent(list, "Picture slides", "PPTX: one picture per PDF page, not editable text (requires PowerPoint)", "pptx", SlideGlyph);
                     if (DocumentEngine.HasWord)
                     {
                         AddIfDifferent(list, "Word", "Editable Word document (DOCX) via Word's PDF reflow", "docx", WordGlyph);
@@ -269,6 +278,7 @@ namespace Orbit.Services
                     AddCompress(list, filePath);
                     list.Add(new WheelItem { Id = "tool_crop", Title = "Crop", Description = "Pick the area to keep on a preview", IconGlyph = "", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_resize_50", Title = "Half Size", Description = "Halve image dimensions", IconGlyph = "\uE740", Mode = WheelMode.Tools });
+                    list.Add(new WheelItem { Id = "tool_resize", Title = "Resize", Description = "Set pixels or a percentage; preserve aspect ratio and GIF animation", IconGlyph = "\uE740", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_grayscale", Title = "Grayscale", Description = "Remove color saturation", IconGlyph = "\uE790", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_strip_meta", Title = "Remove EXIF", Description = "Remove GPS and camera metadata for privacy", IconGlyph = "\uEA18", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_rotate", Title = "Rotate 90°", Description = "Turn the picture clockwise", IconGlyph = "\uE7AD", Mode = WheelMode.Tools });

@@ -31,13 +31,13 @@ namespace Orbit.Views
 
         public ArchiveOptions? Result { get; private set; }
 
-        public ArchiveDialog(string path, ArchiveOptions? initial)
+        public ArchiveDialog(string path, ArchiveOptions? initial, bool selection = false)
         {
             InitializeComponent();
             _path = path.TrimEnd('\\', '/');
-            _isFolder = Directory.Exists(_path);
-            _formats = ArchiveWriter.FormatsFor(_path).ToList();
-            _hasPictures = _isFolder || Path.GetExtension(_path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png";
+            _isFolder = selection || Directory.Exists(_path);
+            _formats = selection ? ArchiveWriter.Formats.Where(format => !format.SingleFile).ToList() : ArchiveWriter.FormatsFor(_path).ToList();
+            _hasPictures = !selection && (_isFolder || Path.GetExtension(_path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png");
             _o = Normalize(initial?.Clone() ?? new ArchiveOptions());
 
             FileInfoText.Text = Path.GetFileName(_path) + (_isFolder ? "  •  folder" : "");

@@ -15,6 +15,7 @@ internal sealed class OutputService : IDisposable
     private readonly HashSet<string> _sources;
     internal static OutputService? Current => Ambient.Value;
     internal bool HasWrittenOutputs { get; private set; }
+    internal IReadOnlyList<string> PublishedPaths { get; private set; } = Array.Empty<string>();
     internal OutputService(string source, IEnumerable<string>? additionalSources = null)
     {
         _sources = new HashSet<string>((additionalSources ?? Array.Empty<string>()).Append(source).Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
@@ -93,6 +94,7 @@ internal sealed class OutputService : IDisposable
         }
         finally { Publication.Release(); }
         foreach (var item in published) if (item.Backup != null) Delete(item.Backup);
+        PublishedPaths = published.Select(item => item.Path).ToArray();
         return result;
     }
 

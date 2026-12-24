@@ -122,8 +122,16 @@ namespace Orbit.Tests
             keyboardWheel.HandleNavigationKey(0x25);
             if (keyboardWheel.WheelCanvas.HoveredIndex != keyboardWheel.WheelCanvas.Items.Count - 1)
                 throw new Exception("Left arrow did not wrap to the last wheel action");
+            string[]? delivered = null;
+            keyboardWheel.FilesActionRequested += (paths, _) => delivered = paths.ToArray();
+            keyboardWheel.SwitchMode(WheelMode.Actions);
+            keyboardWheel.SetCurrentFiles(new[] { "photo.png", "notes.txt", "photo.png" });
+            keyboardWheel.WheelCanvas.HoveredIndex = keyboardWheel.WheelCanvas.Items.FindIndex(item => item.Id == "act_copy_path");
+            keyboardWheel.HandleMouseDrop();
+            if (delivered?.Length != 2 || keyboardWheel.CurrentFiles.Count != 0)
+                throw new Exception("The overlay did not deliver the entire deduplicated selection or clear it after dismissal");
             keyboardWheel.Close();
-            Console.WriteLine("     Wheel arrow-key navigation and wraparound: OK");
+            Console.WriteLine("     Wheel keyboard navigation, batch selection delivery and dismissal: OK");
 
             // JSON template with a custom sound that must be copied along, and one that tries to escape its folder
             string src = Path.Combine(tempDir, "tpl-src");

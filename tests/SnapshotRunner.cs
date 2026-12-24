@@ -19,6 +19,31 @@ namespace Orbit.Tests
     /// </summary>
     public static class SnapshotRunner
     {
+        public static void RunCore(string outDir)
+        {
+            Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Directory.CreateDirectory(outDir);
+            AppThemeService.Apply("Eclipse");
+            string pdf = Path.Combine(outDir, "sample.pdf");
+            VerificationRunner.CreateDummyPdf(pdf, 3);
+            foreach (bool resize in new[] { true, false })
+            {
+                var dialog = new CoreOptionsDialog(pdf, resize) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+                dialog.Show();
+                Save((FrameworkElement)dialog.Content, Path.Combine(outDir, resize ? "resize.png" : "pdf-export.png"), Color.FromRgb(0x15, 0x18, 0x20));
+                dialog.Close();
+            }
+            var sources = new[] { "photo.png", "scan.pdf", "missing.png" };
+            var option = new WheelItem { Id = "png", Title = "PNG", Mode = WheelMode.Convert };
+            var batch = new BatchWindow(sources, option, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+            batch.Show();
+            batch.Finish(new BatchResult(sources.Select((path, index) => new ConversionJob { SourcePath = path, Option = option,
+                State = index == 2 ? JobState.Failed : JobState.Succeeded, IsSuccess = index != 2,
+                TargetPath = index == 2 ? "" : "export.png", ErrorMessage = index == 2 ? "The selected input no longer exists." : null }).ToArray()));
+            Save((FrameworkElement)batch.Content, Path.Combine(outDir, "batch.png"), Color.FromRgb(0x15, 0x18, 0x20));
+            batch.Close();
+        }
+
         public static void Run(string outDir)
         {
             Directory.CreateDirectory(outDir);

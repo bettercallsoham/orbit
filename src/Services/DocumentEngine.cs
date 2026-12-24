@@ -43,7 +43,7 @@ namespace Orbit.Services
         public static bool HasPowerPoint => PowerPointInstalled.Value;
         public static string? LibreOfficePath => LibreOffice.Value;
         /// <summary>Looks for LibreOffice again, e.g. after installing it from Settings.</summary>
-        public static void RefreshLibreOffice() => LibreOffice = new(FindLibreOffice);
+        public static void RefreshLibreOffice() { LibreOffice = new(FindLibreOffice); CapabilityService.Refresh(); }
 
         public static bool HasAnyBackend => HasWord || HasExcel || HasPowerPoint || LibreOfficePath != null;
 
@@ -779,6 +779,57 @@ namespace Orbit.Services
                 Release(pres);
                 Release(app);
             }
+        }
+
+        /// <summary>Builds a picture-only deck using the existing PowerPoint STA/serialization boundary.</summary>
+        public static async Task CreatePictureSlidesAsync(IReadOnlyList<string> images, string destination)
+        {
+            if (!HasPowerPoint) throw new InvalidOperationException("Microsoft PowerPoint is needed to create picture slides.");
+            if (images.Count == 0) throw new ArgumentException("No pages were selected.");
+            var token = JobExecution.Token;
+            await Gate.WaitAsync(token);
+            try
+            {
+                await RunStaAsync(() =>
+                {
+                    bool wasRunning = Process.GetProcessesByName("POWERPNT").Length > 0;
+                    dynamic? app = null, deck = null;
+                    try
+                    {
+                        app = CreateOfficeInstance("PowerPoint.Application", "POWERPNT");
+                        app.DisplayAlerts = 1; app.AutomationSecurity = 3;
+                        deck = app.Presentations.Add(WithWindow: 0);
+                        var first = ImageCodec.TryLoad(images[0], false, 0) ?? throw new InvalidDataException("The rendered page cannot be read.");
+                        double width = 960, height = width * first.Bitmap.PixelHeight / first.Bitmap.PixelWidth;
+                        if (height > 960) { width *= 960 / height; height = 960; }
+                        deck.PageSetup.SlideWidth = (float)width; deck.PageSetup.SlideHeight = (float)height;
+                        for (int index = 0; index < images.Count; index++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var image = ImageCodec.TryLoad(images[index], false, 0) ?? throw new InvalidDataException("The rendered page cannot be read.");
+                            double factor = Math.Min(width / image.Bitmap.PixelWidth, height / image.Bitmap.PixelHeight);
+                            float w = (float)(factor * image.Bitmap.PixelWidth), h = (float)(factor * image.Bitmap.PixelHeight);
+                            dynamic? slide = null, picture = null;
+                            try
+                            {
+                                slide = deck.Slides.Add(index + 1, 12); // ppLayoutBlank
+                                picture = slide.Shapes.AddPicture(FileName: images[index], LinkToFile: 0, SaveWithDocument: -1,
+                                    Left: (float)(width - w) / 2, Top: (float)(height - h) / 2, Width: w, Height: h);
+                            }
+                            finally { Release(picture); Release(slide); }
+                        }
+                        token.ThrowIfCancellationRequested();
+                        deck.SaveAs(FileName: destination, FileFormat: 24);
+                    }
+                    finally
+                    {
+                        try { deck?.Close(); } catch { }
+                        try { if (app is not null && !wasRunning) { dynamic started = app; if ((int)started.Presentations.Count == 0) started.Quit(); } } catch { }
+                        Release(deck); Release(app);
+                    }
+                });
+            }
+            finally { Gate.Release(); }
         }
 
         private static readonly TimeSpan VideoTimeout = TimeSpan.FromMinutes(30);

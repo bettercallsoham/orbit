@@ -26,7 +26,7 @@ namespace Orbit.Services
         public const string CompressToolId = "tool_compress";
 
         /// <summary>Looks for FFmpeg again, e.g. after installing it from Settings.</summary>
-        public void RefreshFFmpeg() => _ffmpegPath = FindFFmpeg();
+        public void RefreshFFmpeg() { _ffmpegPath = FindFFmpeg(); CapabilityService.Refresh(); }
 
         public bool IsFFmpegAvailable => !string.IsNullOrEmpty(_ffmpegPath) && File.Exists(_ffmpegPath);
         public string? FFmpegPath => _ffmpegPath;
@@ -120,7 +120,7 @@ namespace Orbit.Services
             IProgress<double>? progress, CancellationToken cancellationToken)
         {
             using var execution = new JobExecution(cancellationToken);
-            using var outputs = new OutputService(sourcePath, parameters?.MergeInputs);
+            using var outputs = new OutputService(sourcePath, (parameters?.MergeInputs ?? new()).Concat(parameters?.ArchiveInputs ?? new()));
             var job = new ConversionJob
             {
                 SourcePath = sourcePath,
@@ -165,6 +165,7 @@ namespace Orbit.Services
                 if (!job.IsSuccess && !File.Exists(job.TargetPath) && !Directory.Exists(job.TargetPath))
                     throw new InvalidOperationException("The operation did not produce a result.");
                 job.TargetPath = await outputs.CommitAsync(job.TargetPath, cancellationToken);
+                job.OutputPaths = outputs.PublishedPaths.ToList();
                 job.OutcomeKind = job.ResultText != null ? JobOutcomeKind.Text
                     : !outputs.HasWrittenOutputs ? JobOutcomeKind.Action
                     : Directory.Exists(job.TargetPath) ? JobOutcomeKind.Folder : JobOutcomeKind.File;
@@ -332,6 +333,12 @@ namespace Orbit.Services
             }
 
             // Office documents, spreadsheets, presentations, Markdown, PDF → Word
+            if (sourceExt == "pdf" && ext == "pptx")
+            {
+                await PresentationService.PdfToPictureSlidesAsync(job.SourcePath, targetPath, job.Parameters?.PdfExport);
+                job.IsSuccess = true;
+                return;
+            }
             if (DocumentEngine.Handles(sourceExt, ext))
             {
                 await DocumentEngine.ConvertAsync(job.SourcePath, targetPath, ext);
@@ -359,7 +366,7 @@ namespace Orbit.Services
             // PDF to images (FFmpeg cannot decode PDF; use the native Windows PDF renderer)
             if (sourceExt == "pdf" && ext is "png" or "jpg" or "jpeg" or "bmp" or "tiff" or "tif" or "webp")
             {
-                job.TargetPath = await RenderPdfToImagesAsync(job.SourcePath, ext, settings);
+                job.TargetPath = await RenderPdfToImagesAsync(job.SourcePath, ext, settings, export: job.Parameters?.PdfExport);
                 job.IsSuccess = true;
                 return;
             }
@@ -478,10 +485,18 @@ namespace Orbit.Services
 
         private async Task HandleToolAsync(ConversionJob job, AppSettings settings, IProgress<double>? progress)
         {
-            string sourceExt = Path.GetExtension(job.SourcePath).ToLowerInvariant().TrimStart('.');
+            string sourceExt = FormatRegistry.NormalizeExtension(Path.GetExtension(job.SourcePath));
             job.TargetFormat = job.Option.Title;
 
             // Compress: lossless or lossy, any file kind (choices come from the Compress dialog)
+            if (job.Option.Id == "tool_resize")
+            {
+                job.TargetPath = await MediaEditService.ResizeImageAsync(job.SourcePath,
+                    job.Parameters?.Resize ?? throw new InvalidOperationException("Choose resize dimensions first."),
+                    IsFFmpegAvailable ? _ffmpegPath : null,
+                    (ext, suffix) => GetTargetFilePath(job.SourcePath, ext, settings, suffix));
+                return;
+            }
             if (job.Option.Id == CompressToolId)
             {
                 job.TargetFormat = "Compressed";
@@ -778,7 +793,9 @@ namespace Orbit.Services
             switch (job.Option.Id)
             {
                 case "act_copy_path":
-                    RunOnSta(() => Clipboard.SetText(job.SourcePath));
+                    var paths = job.Parameters?.SelectionInputs is { Count: > 0 } selection ? selection : new List<string> { job.SourcePath };
+                    RunOnSta(() => Clipboard.SetText(string.Join(Environment.NewLine, paths)));
+                    if (paths.Count > 1) job.ResultText = $"{paths.Count} paths";
                     job.IsSuccess = true;
                     break;
 
@@ -813,7 +830,9 @@ namespace Orbit.Services
                     var format = ArchiveWriter.Find(options.Format);
                     string archivePath = GetTargetFilePath(ArchiveWriter.NamingPath(job.SourcePath, format), format.Key, settings);
                     job.TargetFormat = format.Title;
-                    await ArchiveWriter.CreateAsync(job.SourcePath, archivePath, options, progress);
+                    if (job.Parameters?.ArchiveInputs is { Count: > 1 } inputs)
+                        await ArchiveWriter.CreateSelectionAsync(inputs, archivePath, options, progress);
+                    else await ArchiveWriter.CreateAsync(job.SourcePath, archivePath, options, progress);
                     job.TargetPath = archivePath;
                     job.IsSuccess = true;
                     break;
@@ -1026,13 +1045,14 @@ namespace Orbit.Services
 
         /// <param name="namingPath">File the outputs are named after (the original deck when <paramref name="pdfPath"/> is a temporary export).</param>
         /// <param name="unit">Word used in the per-page suffix: "name_page_001.png", "name_slide_001.png".</param>
-        private async Task<string> RenderPdfToImagesAsync(string pdfPath, string targetExt, AppSettings settings, string? namingPath = null, string unit = "page")
+        private async Task<string> RenderPdfToImagesAsync(string pdfPath, string targetExt, AppSettings settings, string? namingPath = null, string unit = "page", PdfExportOptions? export = null)
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "orbit-pdf-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             try
             {
-                var pngPages = await PdfRenderService.RenderPagesToPngAsync(pdfPath, (page, _) => Path.Combine(tempDir, $"page_{page:D3}.png"));
+                var numbers = new List<int>();
+                var pngPages = await PdfRenderService.RenderPagesToPngAsync(pdfPath, (page, _) => { numbers.Add(page); return Path.Combine(tempDir, $"page_{page:D3}.png"); }, export: export);
                 if (pngPages.Count == 0)
                 {
                     throw new InvalidOperationException("The PDF has no pages to render.");
@@ -1041,7 +1061,8 @@ namespace Orbit.Services
                 string? first = null;
                 for (int i = 0; i < pngPages.Count; i++)
                 {
-                    string? suffix = pngPages.Count > 1 ? $"_{unit}_{i + 1:D3}" : null;
+                    JobExecution.Token.ThrowIfCancellationRequested();
+                    string? suffix = pngPages.Count > 1 || numbers[i] > 1 ? $"_{unit}_{numbers[i]:D3}" : null;
                     string target = GetTargetFilePath(namingPath ?? pdfPath, targetExt, settings, suffix);
 
                     if (targetExt == "png")

@@ -27,6 +27,7 @@ namespace Orbit
 
         private readonly ObservableCollection<ConversionJob> _history = new();
         private string? _playgroundLoadedFile;
+        private IReadOnlyList<string> _playgroundFiles = Array.Empty<string>();
 
         public MainWindow()
         {
@@ -223,9 +224,9 @@ namespace Orbit
 
         private void SetupOverlay()
         {
-            _overlay.FileActionRequested += async (filePath, option) =>
+            _overlay.FilesActionRequested += async (files, option) =>
             {
-                await ProcessJobAsync(filePath, option);
+                await ProcessSelectionAsync(files, option);
             };
         }
 
@@ -244,6 +245,8 @@ namespace Orbit
         private async Task ProcessJobAsync(string filePath, WheelItem option)
         {
             if (_exitRequested) return;
+            string? unavailable = OperationRegistry.Query(filePath, option.Mode).FirstOrDefault(item => item.Id == option.Id)?.UnavailableReason;
+            if (unavailable != null) { MessageBox.Show(unavailable, option.Title, MessageBoxButton.OK, MessageBoxImage.Information); return; }
             ToolParameters? parameters;
             try
             {
@@ -252,7 +255,7 @@ namespace Orbit
             catch (Exception ex)
             {
                 // e.g. encrypted/damaged PDF can't be opened to count pages
-                var failed = new ConversionJob { SourcePath = filePath, Option = option, TargetFormat = option.Title, ErrorMessage = ex.Message, EndTime = DateTime.Now };
+                var failed = new ConversionJob { SourcePath = filePath, Option = option, TargetFormat = option.Title, State = JobState.Failed, ErrorMessage = ex.Message, EndTime = DateTime.Now };
                 _history.Insert(0, failed);
                 EmptyHistoryNotice.Visibility = Visibility.Collapsed;
                 ClearHistoryButton.Visibility = Visibility.Visible;
@@ -260,6 +263,7 @@ namespace Orbit
                 return;
             }
 
+            if (_exitRequested) return;
             // Every operation may wait for a queue slot and needs a cancelable activity row.
             // Keep progress toasts for long work or actions waiting behind another job.
             ToastNotificationWindow? progressToast = null;
@@ -313,9 +317,16 @@ namespace Orbit
         /// <summary>
         /// Shows the input dialog for tools that need more than one click. Returns false if the user cancelled.
         /// </summary>
-        private bool TryCollectToolParameters(string filePath, WheelItem option, out ToolParameters? parameters)
+        private bool TryCollectToolParameters(string filePath, WheelItem option, out ToolParameters? parameters, IReadOnlyList<string>? selection = null)
         {
             parameters = null;
+            if (option.Id == "tool_resize" || IsPdfImageExport(filePath, option))
+            {
+                var dialog = new CoreOptionsDialog(filePath, option.Id == "tool_resize");
+                if (dialog.ShowDialog() != true) return false;
+                parameters = dialog.Result;
+                return true;
+            }
 
             switch (option.Id)
             {
@@ -337,7 +348,8 @@ namespace Orbit
                 case "act_zip":
                 {
                     var settings = _settingsService.Current;
-                    var dlg = new ArchiveDialog(filePath, settings.LastArchive);
+                    var dlg = new ArchiveDialog(filePath, settings.LastArchive, selection?.Count > 1);
+                    if (selection?.Count > 1) dlg.Title = $"Archive {selection.Count} selected items";
                     if (dlg.ShowDialog() != true || dlg.Result == null) return false;
                     // Remember the choices, never the password
                     var remembered = dlg.Result.Clone();
@@ -374,12 +386,19 @@ namespace Orbit
 
                 case "tool_pdf_merge":
                 {
+                    if (selection?.Count > 1)
+                    {
+                        var selectedDialog = new PdfMergeDialog(selection);
+                        if (selectedDialog.ShowDialog() != true) return false;
+                        parameters = selectedDialog.Result;
+                        return true;
+                    }
                     // Pre-fill with the other PDFs selected in Explorer, keeping the dragged file first
                     var files = new List<string> { filePath };
-                    var selection = ShellSelectionService.GetSelectedOrFocusedFiles();
-                    if (selection.Exists(p => string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase)))
+                    var shellSelection = ShellSelectionService.GetSelectedOrFocusedFiles();
+                    if (shellSelection.Exists(p => string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase)))
                     {
-                        files.AddRange(selection.Where(p => !string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase)));
+                        files.AddRange(shellSelection.Where(p => !string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase)));
                     }
 
                     var dlg = new PdfMergeDialog(files);
@@ -416,13 +435,24 @@ namespace Orbit
             PlaygroundWheel.PreviewKeyDown += async (s, e) =>
             {
                 int count = PlaygroundWheel.Items.Count;
-                if (count == 0) return;
+                if (e.Key is Key.D1 or Key.D2 or Key.D3)
+                {
+                    var mode = e.Key == Key.D1 ? WheelMode.Convert : e.Key == Key.D2 ? WheelMode.Tools : WheelMode.Actions;
+                    PlaygroundWheel.CurrentMode = mode;
+                    PlaygroundWheel.Items = OperationRegistry.Query(_playgroundFiles, mode).Select(item => item.ToWheelItem()).ToList();
+                    PlaygroundWheel.HoveredIndex = -1;
+                    PlaygroundInstructions.Text = $"{_playgroundFiles.Count} selected · {PlaygroundWheel.Items.Count} common options. 1 Convert / 2 Tools / 3 Actions. Arrows + Enter to choose.";
+                    if (_playgroundFiles.Count > 1) PlaygroundWheel.SetMessage("\uE8A5", $"{_playgroundFiles.Count} selected", "Choose a common operation");
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key == Key.Escape)
                 {
                     OnCancelPlaygroundWheel(this, new RoutedEventArgs());
                     e.Handled = true;
                     return;
                 }
+                if (count == 0) return;
                 if (e.Key is Key.Left or Key.Up or Key.Right or Key.Down)
                 {
                     int step = e.Key is Key.Left or Key.Up ? -1 : 1;
@@ -433,10 +463,10 @@ namespace Orbit
                 else if (e.Key == Key.Enter && PlaygroundWheel.HoveredIndex >= 0 && !string.IsNullOrEmpty(_playgroundLoadedFile))
                 {
                     var option = PlaygroundWheel.Items[PlaygroundWheel.HoveredIndex];
-                    string file = _playgroundLoadedFile;
+                    var files = _playgroundFiles;
                     OnCancelPlaygroundWheel(this, new RoutedEventArgs());
                     e.Handled = true;
-                    await ProcessJobAsync(file, option);
+                    await ProcessSelectionAsync(files, option);
                 }
             };
             PlaygroundWheel.MouseMove += (s, e) =>
@@ -460,18 +490,20 @@ namespace Orbit
                 if (idx >= 0 && idx < PlaygroundWheel.Items.Count && !string.IsNullOrEmpty(_playgroundLoadedFile))
                 {
                     var opt = PlaygroundWheel.Items[idx];
-                    string file = _playgroundLoadedFile;
+                    var files = _playgroundFiles;
                     OnCancelPlaygroundWheel(this, new RoutedEventArgs());
-                    await ProcessJobAsync(file, opt);
+                    await ProcessSelectionAsync(files, opt);
                 }
             };
         }
 
         #region Playground Drag and Drop Events
+        private bool _playgroundDragHasPaths;
 
         private void OnPlaygroundDragEnter(object sender, DragEventArgs e)
         {
-            if (DroppedFiles.HasPaths(e.Data))
+            _playgroundDragHasPaths = DroppedFiles.HasPaths(e.Data);
+            if (_playgroundDragHasPaths)
             {
                 PlaygroundPanel.SetResourceReference(Border.BorderBrushProperty, "AccentHoverBrush");
                 PlaygroundPanel.SetResourceReference(Border.BackgroundProperty, "AccentFaintBrush");
@@ -481,10 +513,15 @@ namespace Orbit
             else e.Effects = DragDropEffects.None;
         }
 
-        private void OnPlaygroundDragOver(object sender, DragEventArgs e) => OnPlaygroundDragEnter(sender, e);
+        private void OnPlaygroundDragOver(object sender, DragEventArgs e)
+        {
+            e.Effects = _playgroundDragHasPaths ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
 
         private void OnPlaygroundDragLeave(object sender, DragEventArgs e)
         {
+            _playgroundDragHasPaths = false;
             PlaygroundPanel.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
             PlaygroundPanel.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         }
@@ -495,47 +532,38 @@ namespace Orbit
             var files = DroppedFiles.GetPaths(e.Data);
             if (files.Count > 0)
             {
-                LoadFileIntoPlayground(files[0]);
-                if (files.Count > 1)
-                    PlaygroundInstructions.Text = $"Using {Path.GetFileName(files[0])}. Orbit currently handles one file at a time; {files.Count - 1} other file(s) were skipped.";
+                LoadFilesIntoPlayground(files);
                 e.Handled = true;
             }
         }
 
-        internal void LoadFileIntoPlayground(string filePath)
+        internal void LoadFileIntoPlayground(string filePath) => LoadFilesIntoPlayground(new[] { filePath });
+
+        internal void LoadFilesIntoPlayground(IEnumerable<string> files)
         {
+            _playgroundFiles = FileSelection.Normalize(files);
+            if (_playgroundFiles.Count == 0) return;
+            string filePath = _playgroundFiles[0];
             _playgroundLoadedFile = filePath;
-            PlaygroundPanel.MinHeight = 490;
-            ActivityPanel.Visibility = Visibility.Collapsed;
-            ActivitySpacerRow.Height = new GridLength(0);
-            ActivityRow.MinHeight = 0;
-            ActivityRow.Height = new GridLength(0);
-            PlaygroundPrompt.Visibility = Visibility.Collapsed;
-            PlaygroundHeader.Visibility = Visibility.Collapsed;
             PlaygroundWheelContainer.Visibility = Visibility.Visible;
 
-            var items = FormatRegistry.GetWheelItems(filePath, WheelMode.Convert);
+            var items = OperationRegistry.Query(_playgroundFiles, WheelMode.Convert).Select(item => item.ToWheelItem()).ToList();
             PlaygroundWheel.Items = items;
             PlaygroundWheel.CurrentMode = WheelMode.Convert;
             PlaygroundWheel.HoveredIndex = -1;
 
-            PlaygroundWheel.SetFile(filePath, "Click an option");
+            if (_playgroundFiles.Count == 1) PlaygroundWheel.SetFile(filePath, "Click an option");
+            else PlaygroundWheel.SetMessage("\uE8A5", $"{_playgroundFiles.Count} selected", "Choose a common format");
 
-            PlaygroundInstructions.Text = $"{Path.GetFileName(filePath)}  ·  {items.Count} options. Click or use arrow keys and Enter.";
+            PlaygroundInstructions.Text = $"{(_playgroundFiles.Count == 1 ? Path.GetFileName(filePath) : $"{_playgroundFiles.Count} selected items")} · {items.Count} common options. 1 Convert / 2 Tools / 3 Actions. Arrows + Enter to choose.";
             PlaygroundWheel.Focus();
         }
 
         private void OnCancelPlaygroundWheel(object sender, RoutedEventArgs e)
         {
             _playgroundLoadedFile = null;
-            PlaygroundPanel.MinHeight = 190;
-            ActivityPanel.Visibility = Visibility.Visible;
-            ActivitySpacerRow.Height = new GridLength(14);
-            ActivityRow.MinHeight = 136;
-            ActivityRow.Height = GridLength.Auto;
+            _playgroundFiles = Array.Empty<string>();
             PlaygroundWheelContainer.Visibility = Visibility.Collapsed;
-            PlaygroundHeader.Visibility = Visibility.Visible;
-            PlaygroundPrompt.Visibility = Visibility.Visible;
         }
 
         #endregion
@@ -579,6 +607,7 @@ namespace Orbit
         {
             if (_exitRequested) return;
             _exitRequested = true;
+            foreach (var batch in _batchCancellations) batch.Cancel();
             JobQueue.CancelAll();
             // Noninterruptible Office APIs must finish before their temporary output can be removed safely.
             while (JobQueue.ActiveCount > 0) await Task.Delay(100);

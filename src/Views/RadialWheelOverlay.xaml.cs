@@ -59,8 +59,11 @@ namespace Orbit.Views
         }
 
         public event Action<string, WheelItem>? FileActionRequested;
+        public event Action<IReadOnlyList<string>, WheelItem>? FilesActionRequested;
 
         private string? _currentFilePath;
+        private IReadOnlyList<string> _currentFiles = Array.Empty<string>();
+        public IReadOnlyList<string> CurrentFiles => _currentFiles;
         private WheelMode _currentMode = WheelMode.Convert;
         private string _convertKey = "Shift";
         private double _scale = 1.0;
@@ -201,13 +204,8 @@ namespace Orbit.Views
             WheelCanvas.PlaySounds = true;
             UpdateBadges();
 
-            string? activeFile = initialFile;
-            if (string.IsNullOrEmpty(activeFile))
-            {
-                activeFile = ShellSelectionService.GetActiveFile();
-            }
-
-            if (!string.IsNullOrEmpty(activeFile)) SetCurrentFile(activeFile);
+            var activeFiles = initialFile == null ? ShellSelectionService.GetSelectedOrFocusedFiles() : new List<string> { initialFile };
+            if (activeFiles.Count > 0) SetCurrentFiles(activeFiles);
             else ShowNoFile();
 
             // Hidden until it's in place: Show() first appears wherever the window was last time.
@@ -300,20 +298,16 @@ namespace Orbit.Views
             }
 
             int selectedIdx = WheelCanvas.HoveredIndex;
-            string? file = _currentFilePath;
-
-            if (string.IsNullOrEmpty(file))
-            {
-                file = ShellSelectionService.GetActiveFile();
-            }
+            var files = _currentFiles.Count > 0 ? _currentFiles : FileSelection.Normalize(ShellSelectionService.GetSelectedOrFocusedFiles());
 
             Dismiss();
 
-            if (!string.IsNullOrEmpty(file) && selectedIdx >= 0 && selectedIdx < WheelCanvas.Items.Count)
+            if (files.Count > 0 && selectedIdx >= 0 && selectedIdx < WheelCanvas.Items.Count)
             {
                 SoundService.Instance.Play(UiSound.Select);
                 var selectedOption = WheelCanvas.Items[selectedIdx];
-                FileActionRequested?.Invoke(file, selectedOption);
+                FilesActionRequested?.Invoke(files, selectedOption);
+                FileActionRequested?.Invoke(files[0], selectedOption);
             }
         }
 
@@ -333,6 +327,7 @@ namespace Orbit.Views
             {
                 Hide();
                 _currentFilePath = null;
+                _currentFiles = Array.Empty<string>();
                 WheelCanvas.HoveredIndex = -1;
                 _demoMode = false;
                 WheelCanvas.PreviewLogoOnly = false;
@@ -345,14 +340,19 @@ namespace Orbit.Views
             WheelCanvas.CurrentMode = newMode;
             UpdateBadges();
 
-            if (!string.IsNullOrEmpty(_currentFilePath)) SetCurrentFile(_currentFilePath);
+            if (_currentFiles.Count > 0) SetCurrentFiles(_currentFiles);
             else ShowNoFile();
         }
 
-        public void SetCurrentFile(string filePath)
+        public void SetCurrentFile(string filePath) => SetCurrentFiles(new[] { filePath });
+
+        public void SetCurrentFiles(IEnumerable<string> paths)
         {
+            _currentFiles = FileSelection.Normalize(paths);
+            if (_currentFiles.Count == 0) { ShowNoFile(); return; }
+            string filePath = _currentFiles[0];
             _currentFilePath = filePath;
-            var items = FormatRegistry.GetWheelItems(filePath, _currentMode);
+            var items = OperationRegistry.Query(_currentFiles, _currentMode).Select(item => item.ToWheelItem()).ToList();
             WheelCanvas.Items = items;
             WheelCanvas.HoveredIndex = -1;
 
@@ -364,12 +364,14 @@ namespace Orbit.Views
                 _ => "Choose an option"
             };
             if (_demoMode) WheelCanvas.SetMessage(string.Empty, string.Empty, string.Empty);
-            else WheelCanvas.SetFile(filePath, hint);
+            else if (_currentFiles.Count == 1) WheelCanvas.SetFile(filePath, hint);
+            else WheelCanvas.SetMessage("\uE8A5", $"{_currentFiles.Count} selected", items.Count == 0 ? "No common options; try Tools or Actions" : "Choose a common operation");
         }
 
         private void ShowNoFile()
         {
             _currentFilePath = null;
+            _currentFiles = Array.Empty<string>();
             WheelCanvas.Items = FormatRegistry.GetWheelItems(null, _currentMode);
             WheelCanvas.SetMessage("", "Drop a file here", $"Or drag one from Explorer or your editor and tap {FormatKeyText(_convertKey)}");
         }
@@ -409,7 +411,7 @@ namespace Orbit.Views
             _dragHasFile = files.Count > 0;
             if (_dragHasFile)
             {
-                SetCurrentFile(files[0]);
+                SetCurrentFiles(files);
                 e.Effects = DragDropEffects.Copy;
                 e.Handled = true;
             }
@@ -439,13 +441,16 @@ namespace Orbit.Views
         {
             if (_demoMode) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
             var files = DroppedFiles.GetPaths(e.Data);
-            if (files.Count > 0) _currentFilePath = files[0];
+            if (files.Count > 0)
+            {
+                string? chosen = WheelCanvas.HoveredIndex >= 0 && WheelCanvas.HoveredIndex < WheelCanvas.Items.Count
+                    ? WheelCanvas.Items[WheelCanvas.HoveredIndex].Id : null;
+                SetCurrentFiles(files);
+                WheelCanvas.HoveredIndex = WheelCanvas.Items.FindIndex(item => item.Id == chosen);
+            }
             _dragHasFile = false;
 
             HandleMouseDrop();
-            if (files.Count > 1)
-                MessageBox.Show($"Orbit used {System.IO.Path.GetFileName(files[0])}. It currently handles one file at a time; {files.Count - 1} other file(s) were skipped.",
-                    "Multiple files", MessageBoxButton.OK, MessageBoxImage.Information);
             e.Effects = DragDropEffects.Copy;
             e.Handled = true;
         }

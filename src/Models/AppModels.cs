@@ -32,6 +32,7 @@ namespace Orbit.Models
         public WheelMode Mode { get; set; } = WheelMode.Convert;
         public string Category { get; set; } = "General";
         public bool IsHighlighted { get; set; }
+        public string? UnavailableReason { get; set; }
     }
 
     public enum PdfSplitMode
@@ -47,6 +48,10 @@ namespace Orbit.Models
         public string PageRanges { get; set; } = string.Empty;
         public PdfSplitMode SplitMode { get; set; } = PdfSplitMode.ExtractToOne;
         public System.Collections.Generic.List<string> MergeInputs { get; set; } = new();
+        public System.Collections.Generic.List<string> ArchiveInputs { get; set; } = new();
+        public System.Collections.Generic.List<string> SelectionInputs { get; set; } = new();
+        public ResizeOptions? Resize { get; set; }
+        public PdfExportOptions? PdfExport { get; set; }
 
         /// <summary>Current password, for Unlock.</summary>
         public string Password { get; set; } = string.Empty;
@@ -234,7 +239,21 @@ namespace Orbit.Models
         public ArchiveOptions Clone() => (ArchiveOptions)MemberwiseClone();
     }
 
-    public enum JobState { Queued, Running, Succeeded, Failed, Canceled }
+    public sealed class ResizeOptions
+    {
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public double? Percent { get; set; }
+        public bool KeepAspectRatio { get; set; } = true;
+    }
+
+    public sealed class PdfExportOptions
+    {
+        public string PageRanges { get; set; } = "";
+        public int Dpi { get; set; } = 192;
+    }
+
+    public enum JobState { Queued, Running, Succeeded, Failed, Canceled, Skipped }
     public enum JobOutcomeKind { None, File, Folder, Text, Action }
 
     public class ConversionJob : INotifyPropertyChanged
@@ -282,6 +301,7 @@ namespace Orbit.Models
         public ToolParameters? Parameters { get; set; }
         public string SourcePath { get; set; } = string.Empty;
         public string TargetPath { get; set; } = string.Empty;
+        public System.Collections.Generic.List<string> OutputPaths { get; set; } = new();
         public string TargetFormat { get; set; } = string.Empty;
         public WheelItem Option { get; set; } = new();
         public DateTime StartTime { get; set; } = DateTime.Now;
