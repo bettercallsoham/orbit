@@ -260,7 +260,7 @@ namespace Orbit.Views
             string? error = await DependencyService.InstallToolAsync(tool);
             InstallToolButton.Content = content;
             InstallToolButton.IsEnabled = true;
-            if (error != null) MessageBox.Show(this, error, $"Install {DependencyService.DisplayName(tool)}", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (error != null) OrbitPrompt.Show(this, error, $"Install {DependencyService.DisplayName(tool)}", MessageBoxButton.OK, MessageBoxImage.Warning);
             Validate();
         }
 

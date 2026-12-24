@@ -194,20 +194,24 @@
                     </StackPanel>
                 </Grid>
 
-                <Border x:Name="RemoteNotificationBanner" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,16" Padding="16,12"
-                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,1,1,1" CornerRadius="10">
+                <Border x:Name="RemoteNotificationBanner" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,16" Padding="17,14"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="12">
                     <Grid>
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3" />
+                            <ColumnDefinition Width="14" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,18,0">
-                            <TextBlock x:Name="RemoteBannerTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock x:Name="RemoteBannerMessage" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="2" />
+                        <StackPanel Grid.Column="2" Margin="0,0,18,0">
+                            <TextBlock Text="ANNOUNCEMENT" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock x:Name="RemoteBannerTitle" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="RemoteBannerMessage" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="RemoteBannerAction" Click="OnRemoteBannerActionClick" Margin="0,0,8,0" Visibility="Collapsed" />
-                            <Button Style="{StaticResource GhostButton}" Content="Dismiss / Later" Click="OnRemoteBannerDismissClick" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="RemoteBannerAction" Style="{StaticResource GhostButton}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Click="OnRemoteBannerActionClick" Margin="0,0,8,0" Visibility="Collapsed" />
+                            <Button Style="{StaticResource GhostButton}" Content="Later" Click="OnRemoteBannerDismissClick" ToolTip="Hide this prompt; keep it in notification history" />
                         </StackPanel>
                     </Grid>
                 </Border>

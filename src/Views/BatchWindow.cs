@@ -12,10 +12,10 @@ namespace Orbit.Views;
 internal sealed class BatchWindow : Window
 {
     private readonly ObservableCollection<ConversionJob> _rows;
-    private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _summary = UtilitySurface.Description("");
     private readonly ProgressBar _progress = new() { Height = 5, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 12, 0, 16) };
-    private readonly Button _cancel = new() { Content = "Cancel batch" };
-    private readonly Button _retry = new() { Content = "Retry failed", IsEnabled = false, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _cancel = UtilitySurface.Secondary("Cancel batch");
+    private readonly Button _retry = UtilitySurface.Secondary("Retry failed");
     private readonly ListView _list;
     private bool _finished;
     internal bool IsClosed { get; private set; }
@@ -26,28 +26,32 @@ internal sealed class BatchWindow : Window
         Title = $"{operation.Title} · {files.Count} selected";
         Width = 850; Height = 500; MinWidth = 600; MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        SetResourceReference(BackgroundProperty, "WindowBrush"); SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        UtilitySurface.Apply(this);
+        _retry.IsEnabled = false; _retry.Margin = new Thickness(8, 0, 0, 0);
         _rows = new(files.Select(path => new ConversionJob { SourcePath = path, Option = operation, State = JobState.Queued }));
         var root = new DockPanel { Margin = new Thickness(24) }; Content = root;
         var top = new StackPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        top.Children.Add(new TextBlock { Text = operation.Title, FontSize = 22, FontWeight = FontWeights.SemiBold });
-        _summary.Text = $"0 of {files.Count} finished"; top.Children.Add(_summary); top.Children.Add(_progress);
+        top.Children.Add(UtilitySurface.Title(operation.Title));
+        _summary.Text = $"0 of {files.Count} finished"; _summary.Margin = new Thickness(0, 5, 0, 0); top.Children.Add(_summary); top.Children.Add(_progress);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
         _cancel.Click += (_, _) => { cancel(); _cancel.IsEnabled = false; _summary.Text = "Canceling; waiting for safe cleanup…"; };
         _retry.Click += (_, _) => RetryRequested?.Invoke(_rows.Where(job => job.State == JobState.Failed).Select(job => job.SourcePath).ToArray());
-        var reveal = new Button { Content = "Show output", Margin = new Thickness(8, 0, 0, 0), ToolTip = "Reveal the selected result, or the first output" };
+        var reveal = UtilitySurface.Primary("Show output"); reveal.Margin = new Thickness(8, 0, 0, 0); reveal.ToolTip = "Reveal the selected result, or the first output";
         buttons.Children.Add(_cancel); buttons.Children.Add(_retry); buttons.Children.Add(reveal);
         var columns = new GridView();
         foreach (var (name, binding, width) in new[] { ("Input", "SourceFileName", 190d), ("State", "State", 85d), ("Output", "TargetFileName", 190d), ("Details", "ErrorDetails", 290d) })
-            columns.Columns.Add(new GridViewColumn { Header = name, DisplayMemberBinding = new Binding(binding), Width = width });
+        {
+            var column = new GridViewColumn { Header = name, Width = width };
+            if (name == "State") column.CellTemplate = (DataTemplate)FindResource("UtilityJobState");
+            else column.DisplayMemberBinding = new Binding(binding);
+            columns.Columns.Add(column);
+        }
         _list = new ListView { ItemsSource = _rows, View = columns };
         _list.SetResourceReference(Control.BackgroundProperty, "SurfaceBrush");
         _list.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
-        _list.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
-        var rowStyle = new Style(typeof(ListViewItem));
-        rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextPrimaryBrush")));
-        rowStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 5, 4, 5)));
+        _list.BorderThickness = new Thickness(0);
+        var rowStyle = new Style(typeof(ListViewItem), (Style)FindResource("UtilityGridRow"));
         rowStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding("SourcePath")));
         _list.ItemContainerStyle = rowStyle;
         var headerStyle = new Style(typeof(GridViewColumnHeader));
@@ -56,7 +60,8 @@ internal sealed class BatchWindow : Window
         headerStyle.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("BorderBrush")));
         headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
         _list.Resources[typeof(GridViewColumnHeader)] = headerStyle;
-        root.Children.Add(_list);
+        var listCard = UtilitySurface.Card(_list); listCard.Padding = new Thickness(4);
+        root.Children.Add(listCard);
         reveal.Click += (_, _) =>
         {
             var selected = _list.SelectedItem as ConversionJob;

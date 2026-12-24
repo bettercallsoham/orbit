@@ -66,7 +66,7 @@ namespace Orbit
             Loaded += (_, _) =>
             {
                 if (_settingsService.RecoveryStatus is { } status)
-                    MessageBox.Show(this, status, "Settings recovery", MessageBoxButton.OK, MessageBoxImage.Information);
+                    OrbitPrompt.Show(this, status, "Settings recovery", MessageBoxButton.OK, MessageBoxImage.Information);
             };
         }
 
@@ -246,7 +246,7 @@ namespace Orbit
         {
             if (_exitRequested) return;
             string? unavailable = OperationRegistry.Query(filePath, option.Mode).FirstOrDefault(item => item.Id == option.Id)?.UnavailableReason;
-            if (unavailable != null) { MessageBox.Show(unavailable, option.Title, MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            if (unavailable != null) { OrbitPrompt.Show(unavailable, option.Title, MessageBoxButton.OK, MessageBoxImage.Information); return; }
             ToolParameters? parameters;
             try
             {

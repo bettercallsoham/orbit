@@ -565,7 +565,7 @@ namespace Orbit.Views
                 button.IsEnabled = false;
                 button.Content = "Downloading…";
                 string? error = await DependencyService.InstallToolAsync(Dependency.Guetzli);
-                if (error != null) MessageBox.Show(this, error, "Download Guetzli", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (error != null) OrbitPrompt.Show(this, error, "Download Guetzli", MessageBoxButton.OK, MessageBoxImage.Warning);
                 Rebuild();
             };
             SettingsPanel.Children.Add(button);

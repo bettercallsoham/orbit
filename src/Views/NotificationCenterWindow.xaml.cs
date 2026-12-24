@@ -15,6 +15,7 @@ public partial class NotificationCenterWindow : Window
     public NotificationCenterWindow(RemoteNotificationService notifications)
     {
         InitializeComponent();
+        UtilitySurface.Apply(this);
         _notifications = notifications;
         _notifications.Changed += Refresh;
         Closed += (_, _) => _notifications.Changed -= Refresh;
@@ -26,6 +27,17 @@ public partial class NotificationCenterWindow : Window
         var items = _notifications.History.ToList();
         NotificationItems.ItemsSource = items;
         EmptyMessage.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int unread = items.Count(x => !x.IsRead);
+        HistorySummary.Text = items.Count == 0 ? "No announcements yet"
+            : unread == 0 ? $"All read · {items.Count} in history"
+            : $"{unread} unread · {items.Count} in history";
+        MarkAllButton.IsEnabled = unread > 0;
+    }
+
+    private void OnOpenButtonLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.DataContext is RemoteNotification item)
+            button.Visibility = RemoteNotificationService.IsSafeActionUrl(item.ActionUrl) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static string? IdFrom(object sender) => (sender as Button)?.Tag as string;
@@ -51,7 +63,7 @@ public partial class NotificationCenterWindow : Window
         {
             try { Process.Start(new ProcessStartInfo(item.ActionUrl!) { UseShellExecute = true }); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            { MessageBox.Show(this, "Could not open the link in your browser.", "Orbit", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            { OrbitPrompt.Show(this, "Could not open the link in your browser.", "Orbit", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
     }
 }

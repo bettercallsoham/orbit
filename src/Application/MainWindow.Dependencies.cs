@@ -63,7 +63,7 @@ namespace Orbit
 
             if (dep == Dependency.LibreOffice)
             {
-                var answer = MessageBox.Show(this,
+                var answer = OrbitPrompt.Show(this,
                     "Install LibreOffice, the free office suite?\n\nIt's about 350 MB and can take several minutes. Windows will ask for admin permission once.\n\n" +
                     "Prefer Microsoft Office? It isn't free, but if you install it, Orbit uses it automatically.",
                     "Install LibreOffice", MessageBoxButton.OKCancel, MessageBoxImage.Question);
@@ -89,7 +89,7 @@ namespace Orbit
             }
             if (error != null)
             {
-                MessageBox.Show(this, error, $"Install {DependencyService.DisplayName(dep)}", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OrbitPrompt.Show(this, error, $"Install {DependencyService.DisplayName(dep)}", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -128,7 +128,7 @@ namespace Orbit
             try { DependencyService.OpenDownloadPage(dep); }
             catch (Win32Exception ex)
             {
-                MessageBox.Show(this, $"Couldn't open the browser:\n{ex.Message}\n\n{DependencyService.DownloadPage(dep)}",
+                OrbitPrompt.Show(this, $"Couldn't open the browser:\n{ex.Message}\n\n{DependencyService.DownloadPage(dep)}",
                     $"Install {DependencyService.DisplayName(dep)}", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

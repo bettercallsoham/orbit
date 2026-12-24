@@ -136,7 +136,7 @@ namespace Orbit
         {
             if (!quiet)
             {
-                var answer = MessageBox.Show(
+                var answer = OrbitPrompt.Show(
                     "Remove Orbit from this PC?\n\nYour settings and wheel templates are kept.",
                     "Uninstall Orbit", MessageBoxButton.OKCancel, MessageBoxImage.Question);
                 if (answer != MessageBoxResult.OK) return;
@@ -145,11 +145,11 @@ namespace Orbit
             try
             {
                 Services.InstallService.Uninstall();
-                if (!quiet) MessageBox.Show("Orbit has been removed.", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (!quiet) OrbitPrompt.Show("Orbit has been removed.", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                if (!quiet) MessageBox.Show($"Couldn't finish removing Orbit:\n{ex.Message}", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (!quiet) OrbitPrompt.Show($"Couldn't finish removing Orbit:\n{ex.Message}", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
     }

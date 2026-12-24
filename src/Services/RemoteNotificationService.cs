@@ -34,7 +34,7 @@ public sealed class RemoteNotificationService
     public int UnreadCount => _settings.Current.NotificationHistory.Count(x => !x.IsRead);
 
     public RemoteNotification? NextBanner(DateTimeOffset now) => _settings.Current.NotificationHistory
-        .Where(x => !x.BannerShown && IsActive(x, now))
+        .Where(x => !x.IsRead && !x.BannerShown && IsActive(x, now))
         .OrderBy(x => x.FirstSeenUtc).FirstOrDefault();
 
     public async Task FetchIfDueAsync()

@@ -40,7 +40,7 @@ namespace Orbit
                 if (_availableUpdate == null) await CheckForUpdateAsync(_updateCts.Token);
                 else
                 {
-                    if (MessageBox.Show(this, "Install this Orbit update and restart?",
+                    if (OrbitPrompt.Show(this, "Install this Orbit update and restart?",
                         "Update Orbit", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                         await InstallUpdateAsync(_availableUpdate, _updateCts.Token);
                 }

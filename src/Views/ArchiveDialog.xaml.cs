@@ -397,7 +397,7 @@ namespace Orbit.Views
             }
             if (tool == Dependency.WinRar)
             {
-                var answer = MessageBox.Show(this,
+                var answer = OrbitPrompt.Show(this,
                     "Install WinRAR?\n\nWinRAR is shareware: free to try for 40 days, then it asks you to buy a license (it keeps working). " +
                     "Windows will ask for admin permission once.\n\nOnly creating RAR needs it; 7z is free and usually just as small.",
                     "Install WinRAR", MessageBoxButton.OKCancel, MessageBoxImage.Question);
@@ -410,7 +410,7 @@ namespace Orbit.Views
             string? error = await DependencyService.InstallToolAsync(tool);
             InstallToolButton.Content = content;
             InstallToolButton.IsEnabled = true;
-            if (error != null) MessageBox.Show(this, error, $"Install {DependencyService.DisplayName(tool)}", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (error != null) OrbitPrompt.Show(this, error, $"Install {DependencyService.DisplayName(tool)}", MessageBoxButton.OK, MessageBoxImage.Warning);
             Rebuild();
         }
 

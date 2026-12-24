@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -38,13 +39,25 @@ public static class RemoteNotificationVerification
         string saved = JsonSerializer.Serialize(state);
         var restored = JsonSerializer.Deserialize<AppSettings>(saved)!;
         Require(restored.NotificationHistory.Count == 1 && restored.NotificationHistory[0].IsRead, "Persistence failed.");
+        string settingsPath = Path.Combine(Path.GetTempPath(), "orbit-notification-test-" + Guid.NewGuid().ToString("N"), "settings.json");
+        var settings = new SettingsService(settingsPath);
+        settings.Current.NotificationHistory.Add(new RemoteNotification
+        {
+            Id = "already-read", Title = "Read", Message = "No prompt", IsRead = true,
+            FirstSeenUtc = now
+        });
+        var service = new RemoteNotificationService(settings);
+        Require(service.NextBanner(now) == null, "A read notification was offered as a new prompt.");
+        settings.Current.NotificationHistory[0].IsRead = false;
+        Require(service.NextBanner(now)?.Id == "already-read", "An unread notification was not offered.");
+        Directory.Delete(Path.GetDirectoryName(settingsPath)!);
         restored.NotificationHistory.Clear();
         RemoteNotificationService.Merge(restored, edited, now.AddHours(2));
         Require(restored.NotificationHistory.Count == 0, "Seen ID alerted twice after removal.");
         Require(!RemoteNotificationService.IsSafeActionUrl("https://user:pass@example.com") &&
                 !RemoteNotificationService.IsSafeActionUrl("https://127.0.0.1/path") &&
                 RemoteNotificationService.IsSafeActionUrl("https://github.com/bettercallsoham/orbit"), "URL validation failed.");
-        Console.WriteLine("[notifications] feed validation, dates, deduplication, edits, persistence and URL safety passed");
+        Console.WriteLine("[notifications] feed validation, unread prompts, dates, deduplication, edits, persistence and URL safety passed");
     }
 
     private static void Require(bool condition, string message)

@@ -14,14 +14,16 @@ namespace Orbit.Views
     {
         private string? _targetPath;
         private DispatcherTimer? _autoCloseTimer;
+        private bool _dismissing;
+        private bool _closed;
 
         /// <summary>True once dismissed; a closed window can't be shown again.</summary>
-        public bool IsClosed { get; private set; }
+        public bool IsClosed => _closed || _dismissing;
 
         public ToastNotificationWindow()
         {
             InitializeComponent();
-            Closed += (_, _) => IsClosed = true;
+            Closed += (_, _) => { _autoCloseTimer?.Stop(); SetSweep(false); _closed = true; };
         }
 
         private void SetStatus(string glyph, string brushKey, string backgroundKey)
@@ -34,7 +36,7 @@ namespace Orbit.Views
         /// <summary>Shows a "working" toast that stays up until <see cref="ShowJob"/> replaces it with the result.</summary>
         public void ShowProgress(string title, string sourcePath)
         {
-            SetStatus("", "ModeToolsBrush", "AccentSubtleBrush");
+            SetStatus("\uE895", "ModeToolsBrush", "AccentSubtleBrush");
             TitleText.Text = title;
             SubtitleText.Text = Path.GetFileName(sourcePath);
             MetricsText.Text = "Working…";
@@ -70,11 +72,26 @@ namespace Orbit.Views
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Right - Width - 16;
             Top = workArea.Bottom - Height - 16;
-            if (!IsVisible) Show();
+            if (!IsVisible)
+            {
+                bool animate = !RadialWheelCanvas.ReduceMotion && !SystemParameters.HighContrast;
+                if (animate) { ToastCard.Opacity = 0; ToastOffset.Y = 8; }
+                Show();
+                if (animate)
+                {
+                    ToastCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+                    ToastOffset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+                    ToastCard.Opacity = 1;
+                    ToastOffset.Y = 0;
+                }
+            }
         }
 
         public void ShowJob(ConversionJob job)
         {
+            _autoCloseTimer?.Stop();
             _targetPath = job.TargetPath;
             SetSweep(false);
             ProgressTrack.Visibility = Visibility.Collapsed;
@@ -98,9 +115,17 @@ namespace Orbit.Views
                 // Nothing new to open when the result went to the clipboard
                 OpenFileBtn.Visibility = File.Exists(job.TargetPath) && job.ResultText == null ? Visibility.Visible : Visibility.Collapsed;
             }
+            else if (job.State == JobState.Skipped)
+            {
+                SetStatus("\uE7BA", "WarningBrush", "WarningSubtleBrush");
+                TitleText.Text = $"{job.Option.Title} skipped";
+                SubtitleText.Text = job.ErrorMessage ?? Path.GetFileName(job.SourcePath);
+                MetricsText.Text = "No file changed";
+                OpenFileBtn.Visibility = Visibility.Collapsed;
+            }
             else if (job.State == JobState.Canceled)
             {
-                SetStatus("\uE711", "TextTertiaryBrush", "SurfaceRaisedBrush");
+                SetStatus("\uE946", "ModeToolsBrush", "AccentSubtleBrush");
                 TitleText.Text = $"{job.Option.Title} canceled";
                 SubtitleText.Text = Path.GetFileName(job.SourcePath);
                 MetricsText.Text = job.DurationText;
@@ -119,13 +144,32 @@ namespace Orbit.Views
             // Position at bottom-right of primary screen
             PlaceAndShow();
 
-            _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
+            _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(job.IsSuccess ? 5 : 7) };
             _autoCloseTimer.Tick += (s, e) =>
             {
                 _autoCloseTimer.Stop();
-                Close();
+                Dismiss();
             };
-            _autoCloseTimer.Start();
+            if (!ToastCard.IsMouseOver) _autoCloseTimer.Start();
+        }
+
+        private void OnPointerEnter(object sender, System.Windows.Input.MouseEventArgs e) => _autoCloseTimer?.Stop();
+        private void OnPointerLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (!_dismissing) _autoCloseTimer?.Start();
+        }
+
+        private void Dismiss()
+        {
+            if (_dismissing || IsClosed) return;
+            _dismissing = true;
+            _autoCloseTimer?.Stop();
+            SetSweep(false);
+            if (RadialWheelCanvas.ReduceMotion || SystemParameters.HighContrast) { Close(); return; }
+            var fade = new DoubleAnimation(ToastCard.Opacity, 0, TimeSpan.FromMilliseconds(140))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+            fade.Completed += (_, _) => { if (!_closed) Close(); };
+            ToastCard.BeginAnimation(OpacityProperty, fade);
         }
 
         private void OnOpenFileClick(object sender, RoutedEventArgs e)
@@ -141,12 +185,12 @@ namespace Orbit.Views
                     Process.Start(new ProcessStartInfo(_targetPath) { UseShellExecute = true });
                 }
             }
-            Close();
+            Dismiss();
         }
 
         private void OnCloseClick(object sender, RoutedEventArgs e)
         {
-            Close();
+            Dismiss();
         }
     }
 }

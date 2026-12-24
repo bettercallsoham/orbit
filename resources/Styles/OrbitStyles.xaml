@@ -63,7 +63,7 @@
     <CornerRadius x:Key="CardRadius">12</CornerRadius>
     <CornerRadius x:Key="ControlRadius">8</CornerRadius>
 
-    <DropShadowEffect x:Key="FlyoutShadow" BlurRadius="18" ShadowDepth="5" Direction="270" Opacity="0.18" Color="#000000" />
+    <DropShadowEffect x:Key="FlyoutShadow" BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.12" Color="#000000" />
 
     <Style x:Key="OrbitFocusVisual" TargetType="Control">
         <Setter Property="Template">

@@ -73,7 +73,7 @@ namespace Orbit
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException)
             {
-                MessageBox.Show(this, $"Couldn't change the startup setting:\n{ex.Message}", "Start with Windows", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OrbitPrompt.Show(this, $"Couldn't change the startup setting:\n{ex.Message}", "Start with Windows", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             RefreshInstallState();
         }
@@ -87,7 +87,7 @@ namespace Orbit
         {
             if (confirm)
             {
-                var answer = MessageBox.Show(this,
+                var answer = OrbitPrompt.Show(this,
                     $"Install Orbit to\n{InstallService.InstallDirectory}\n\nIt will be added to Start, listed in Windows Settings › Apps, and start in the tray when you sign in (you can turn that off in Settings › System).",
                     "Install Orbit", MessageBoxButton.OKCancel, MessageBoxImage.Question);
                 if (answer != MessageBoxResult.OK) return;
@@ -102,13 +102,13 @@ namespace Orbit
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
             {
                 Cursor = null;
-                MessageBox.Show(this, $"Installation didn't finish:\n{ex.Message}", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OrbitPrompt.Show(this, $"Installation didn't finish:\n{ex.Message}", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
                 RefreshInstallState();
                 return;
             }
 
             Cursor = null;
-            MessageBox.Show(this, "Orbit is installed. It will now restart from its new home.", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Information);
+            OrbitPrompt.Show(this, "Orbit is installed. It will now restart from its new home.", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Information);
             try
             {
                 InstallService.LaunchInstalled();
@@ -116,7 +116,7 @@ namespace Orbit
             }
             catch (Win32Exception ex)
             {
-                MessageBox.Show(this, $"Installed, but couldn't start it:\n{ex.Message}\n\nOpen Orbit from the Start menu.", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OrbitPrompt.Show(this, $"Installed, but couldn't start it:\n{ex.Message}\n\nOpen Orbit from the Start menu.", "Install Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
                 RefreshInstallState();
             }
         }
@@ -124,7 +124,7 @@ namespace Orbit
         private void OnUninstallClick(object sender, RoutedEventArgs e)
         {
             bool self = InstallService.IsRunningInstalled;
-            var answer = MessageBox.Show(this,
+            var answer = OrbitPrompt.Show(this,
                 "Remove the installed Orbit, its Start menu entry and the startup entry?\n\nYour settings and wheel templates are kept." +
                 (self ? "\n\nOrbit will close." : string.Empty),
                 "Uninstall Orbit", MessageBoxButton.OKCancel, MessageBoxImage.Question);
@@ -136,7 +136,7 @@ namespace Orbit
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
             {
-                MessageBox.Show(this, $"Couldn't finish removing Orbit:\n{ex.Message}", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OrbitPrompt.Show(this, $"Couldn't finish removing Orbit:\n{ex.Message}", "Uninstall Orbit", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
             if (self) ExitOrbit();

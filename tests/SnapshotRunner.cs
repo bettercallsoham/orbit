@@ -54,6 +54,35 @@ namespace Orbit.Tests
             var until = DateTime.UtcNow.AddSeconds(3);
             while (!metadata.HasResult && DateTime.UtcNow < until) PumpFor(TimeSpan.FromMilliseconds(30));
             Save((FrameworkElement)metadata.Content, Path.Combine(outDir, "metadata.png"), Color.FromRgb(0x15, 0x18, 0x20)); metadata.Close();
+            Controls.RadialWheelCanvas.ReduceMotion = true;
+            settings.Current.NotificationHistory.Add(new RemoteNotification
+            {
+                Id = "snapshot-announcement", Title = "A cleaner way to work", Message = "Your recent changes are ready to review.",
+                Description = "Open the details whenever you have a moment.", ActionUrl = "https://example.com/",
+                FirstSeenUtc = DateTimeOffset.UtcNow
+            });
+            settings.Current.NotificationHistory.Add(new RemoteNotification
+            {
+                Id = "snapshot-read", Title = "Earlier update", Message = "This announcement has already been read.",
+                FirstSeenUtc = DateTimeOffset.UtcNow.AddDays(-2), IsRead = true
+            });
+            var center = new NotificationCenterWindow(new RemoteNotificationService(settings)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+            center.Show(); Save((FrameworkElement)center.Content, Path.Combine(outDir, "notification-center.png"), Color.FromRgb(0x15, 0x18, 0x20)); center.Close();
+            var notificationJob = new ConversionJob { SourcePath = pdf, TargetPath = pdf, Option = new WheelItem { Title = "PNG", Mode = WheelMode.Convert }, IsSuccess = true, State = JobState.Succeeded, EndTime = DateTime.Now };
+            notificationJob.StartTime = notificationJob.EndTime.Value.AddSeconds(-1);
+            var notificationToast = new ToastNotificationWindow();
+            notificationToast.ShowJob(notificationJob);
+            Save((FrameworkElement)notificationToast.Content, Path.Combine(outDir, "notification-toast.png"), Color.FromRgb(0x15, 0x18, 0x20));
+            notificationToast.Close();
+            Application.Current.Dispatcher.BeginInvoke(() =>
+            {
+                var prompt = Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.Title == "Review changes");
+                if (prompt == null) return;
+                Save((FrameworkElement)prompt.Content, Path.Combine(outDir, "prompt.png"), Color.FromRgb(0x15, 0x18, 0x20));
+                prompt.Close();
+            }, DispatcherPriority.ApplicationIdle);
+            if (OrbitPrompt.Show("The selected files will be updated. Continue?", "Review changes", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.Cancel)
+                throw new InvalidOperationException("Closing a confirmation prompt must cancel it.");
         }
 
         public static void Run(string outDir)

@@ -21,16 +21,16 @@ public partial class MainWindow
             {
                 var estimates = new List<SequenceEstimate>();
                 foreach (string file in files) estimates.Add(ImageSequenceService.Estimate(await MediaToolkit.ProbeAsync(ffmpeg, file, localOnly: true), sequence));
-                if (estimates.Any(estimate => estimate.NeedsWarning) && MessageBox.Show(
+                if (estimates.Any(estimate => estimate.NeedsWarning) && OrbitPrompt.Show(
                     $"This preset requests {estimates.Sum(estimate => estimate.Frames):N0} frames and up to {estimates.Sum(estimate => estimate.RawBytes) / 1048576.0:N0} MB of raw pixel data before compression. Continue?",
                     "Large frame export", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Frame export", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            catch (Exception ex) { OrbitPrompt.Show(ex.Message, "Frame export", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         }
         if (option.Id == "tool_info") { new MetadataWindow(files, _engine, _settingsService.Current).Show(); return; }
         if (option.UnavailableReason != null)
         {
-            MessageBox.Show(option.UnavailableReason, option.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            OrbitPrompt.Show(option.UnavailableReason, option.Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (files.Count == 1) { await ProcessJobAsync(files[0], option, prepared); return; }
@@ -64,7 +64,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Could not prepare selection", MessageBoxButton.OK, MessageBoxImage.Warning);
+            OrbitPrompt.Show(ex.Message, "Could not prepare selection", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (_exitRequested) return;
@@ -85,7 +85,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             if (!window.IsClosed) window.Close();
-            MessageBox.Show(ex.Message, "Batch could not finish", MessageBoxButton.OK, MessageBoxImage.Warning);
+            OrbitPrompt.Show(ex.Message, "Batch could not finish", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _batchCancellations.Remove(cancellation); }
     }

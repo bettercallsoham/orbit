@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Orbit.Models;
 using Orbit.Services;
 
@@ -16,15 +15,15 @@ internal sealed class CoreOptionsDialog : Window
         Title = resize ? "Resize image" : "Export PDF pages";
         Width = 460; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        SetResourceReference(BackgroundProperty, "WindowBrush");
-        SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        UtilitySurface.Apply(this);
         var panel = new StackPanel { Margin = new Thickness(24) };
         Content = panel;
-        panel.Children.Add(new TextBlock { Text = Title, FontSize = 22, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock { Text = resize
+        panel.Children.Add(UtilitySurface.Title(Title));
+        var description = UtilitySurface.Description(resize
             ? "The original stays unchanged. GIF animation and transparency are preserved; JPEG remains opaque."
-            : "Choose page ranges and resolution. Each page is flattened onto white. Picture slides contain images, not editable text.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 16) });
+            : "Choose page ranges and resolution. Each page is flattened onto white. Picture slides contain images, not editable text.");
+        description.Margin = new Thickness(0, 8, 0, 16);
+        panel.Children.Add(description);
         var mode = new ComboBox { ItemsSource = new[] { "Pixels", "Percentage" }, SelectedIndex = 0 };
         var width = Field("Width (0 = automatic)", "1280");
         var height = Field("Height (0 = automatic)", "0");
@@ -40,11 +39,11 @@ internal sealed class CoreOptionsDialog : Window
             mode.SelectionChanged += (_, _) => UpdateMode(); UpdateMode();
         }
         else { panel.Children.Add((UIElement)ranges.Parent); panel.Children.Add((UIElement)dpi.Parent); }
-        var error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        var error = new TextBlock { Style = (Style)FindResource("UtilityDangerText"), Margin = new Thickness(0, 10, 0, 0) };
         panel.Children.Add(error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(14, 7, 14, 7) };
-        var confirm = new Button { Content = resize ? "Resize" : "Export", IsDefault = true, Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = UtilitySurface.Secondary("Cancel"); cancel.IsCancel = true;
+        var confirm = UtilitySurface.Primary(resize ? "Resize" : "Export"); confirm.IsDefault = true; confirm.Margin = new Thickness(8, 0, 0, 0);
         confirm.Click += (_, _) =>
         {
             try
@@ -76,7 +75,8 @@ internal sealed class CoreOptionsDialog : Window
     {
         var box = new TextBox { Text = value };
         var container = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        container.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5) });
+        var caption = UtilitySurface.Label(label); caption.Margin = new Thickness(0, 0, 0, 5);
+        container.Children.Add(caption);
         container.Children.Add(box);
         System.Windows.Automation.AutomationProperties.SetName(box, label);
         return box;
