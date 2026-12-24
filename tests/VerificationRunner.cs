@@ -29,11 +29,15 @@ namespace Orbit.Tests
                 {
                     var quick = new ConversionEngine();
                     var quickSettings = new AppSettings { SaveInSameDirectory = true };
+                    if (Array.IndexOf(only, "foundation") >= 0) await FoundationVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "markdown") >= 0) await MarkdownVerification.RunAsync(quick, quickSettings, tempDir, testPng);
                     if (Array.IndexOf(only, "notifications") >= 0) RemoteNotificationVerification.Run();
                     if (Array.IndexOf(only, "privacy") >= 0) await BrowserPrivacyVerification.RunAsync(tempDir);
                     if (Array.IndexOf(only, "everyday") >= 0) await EverydayVerification.RunAsync(quick, quickSettings, tempDir);
                     if (Array.IndexOf(only, "archive") >= 0) await ArchiveVerification.RunAsync(quick, quickSettings, tempDir, testPng);
+                    if (Array.IndexOf(only, "compression") >= 0) await CompressionVerification.RunAsync(quick, quickSettings, tempDir);
+                    if (Array.IndexOf(only, "edit") >= 0) await EditVerification.RunAsync(quick, quickSettings, tempDir, testPng);
+                    if (Array.IndexOf(only, "dragdrop") >= 0) DragDropVerification.Run(tempDir);
                     if (Array.IndexOf(only, "protection") >= 0)
                     {
                         string pdf = Path.Combine(tempDir, "protect_input.pdf");
@@ -45,6 +49,7 @@ namespace Orbit.Tests
                 }
 
                 // 2. Test FormatRegistry detection
+                await FoundationVerification.RunAsync(tempDir);
                 var cat = FormatRegistry.DetectCategory(testPng);
                 Console.WriteLine($"[2] FormatRegistry category detected: {cat}");
 

@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Orbit.Controls"
+        xmlns:models="clr-namespace:Orbit.Models"
         Title="Orbit — Make every move count"
         Icon="pack://application:,,,/resources/Brand/orbit.ico"
         Width="1080" Height="720"
@@ -418,7 +419,7 @@
                                                         <TextBlock x:Name="detail" Grid.Column="1" Text="{Binding DetailText}" ToolTip="{Binding DetailText}" FontSize="11.5" Foreground="{DynamicResource TextTertiaryBrush}" TextTrimming="CharacterEllipsis" />
                                                     </Grid>
                                                     <TextBlock x:Name="error" Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{DynamicResource DangerBrush}"
-                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="Collapsed" MaxHeight="54" ToolTip="{Binding ErrorMessage}" />
+                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="Collapsed" MaxHeight="54" ToolTip="{Binding ErrorDetails}" />
                                                     <!-- Running: percentage bar, or a sweep while the work can't be measured -->
                                                     <Grid x:Name="progressPanel" Margin="0,6,0,0" Visibility="Collapsed">
                                                         <Grid.ColumnDefinitions>
@@ -443,6 +444,8 @@
                                                     <Button Style="{StaticResource IconButton}" Content="&#xE8A7;" Tag="{Binding TargetPath}" Click="OnOpenHistoryFileClick" ToolTip="Open" Width="28" Height="28" FontSize="12" />
                                                     <Button Style="{StaticResource IconButton}" Content="&#xE838;" Tag="{Binding TargetPath}" Click="OnOpenHistoryFolderClick" ToolTip="Show in Explorer" Width="28" Height="28" FontSize="12" />
                                                 </StackPanel>
+                                                <Button x:Name="cancelJob" Grid.Column="2" Content="Cancel" Click="OnCancelHistoryJob"
+                                                        Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" />
                                             </Grid>
                                         </Border>
                                         <DataTemplate.Triggers>
@@ -455,7 +458,13 @@
                                                 <Setter TargetName="rowActions" Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                             <!-- After the IsSuccess trigger so it wins while the job is still running -->
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static models:JobState.Canceled}">
+                                                <Setter TargetName="statusBg" Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+                                                <Setter TargetName="statusIcon" Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                                                <Setter TargetName="error" Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                <Setter TargetName="cancelJob" Property="Visibility" Value="Visible" />
                                                 <Setter TargetName="statusBg" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
                                                 <Setter TargetName="statusIcon" Property="Text" Value="&#xE895;" />
                                                 <Setter TargetName="statusIcon" Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -498,6 +507,7 @@
                 <StackPanel MaxWidth="900" Margin="48,30,48,48">
                     <TextBlock Text="Settings" Style="{StaticResource H1}" />
                     <TextBlock Text="Changes are saved automatically." Style="{StaticResource Caption}" Margin="0,4,0,24" />
+                    <TextBlock x:Name="SettingsRecoveryText" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" Margin="0,0,0,12" />
 
                     <TextBlock Text="Appearance" Style="{StaticResource SectionLabel}" />
                     <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,24">

@@ -103,6 +103,11 @@ namespace Orbit
 
         private async System.Threading.Tasks.Task InstallUpdateAsync(ReleaseInfo release, CancellationToken ct)
         {
+            if (JobQueue.ActiveCount > 0)
+            {
+                ResetUpdateButton(release, "Finish or cancel active jobs before installing an update.");
+                return;
+            }
             UpdateButton.Content = "Cancel";
             UpdateProgress.Value = 0;
             UpdateProgress.Visibility = Visibility.Visible;
@@ -135,6 +140,12 @@ namespace Orbit
             }
 
             UpdateStatusText.Text = "Installing and restarting…";
+            if (JobQueue.ActiveCount > 0)
+            {
+                try { File.Delete(downloaded); } catch (IOException) { }
+                ResetUpdateButton(release, "Finish or cancel active jobs before installing an update.");
+                return;
+            }
             try
             {
                 _settingsService.Flush(); // the new copy reads the same settings file

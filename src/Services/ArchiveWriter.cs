@@ -464,6 +464,7 @@ namespace Orbit.Services
             foreach (string a in args) psi.ArgumentList.Add(a);
 
             using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Couldn't start {what}.");
+            using var cancellation = JobExecution.Watch(p);
             Running.TryAdd(p, 0);
             string errors, output;
             try
@@ -478,6 +479,7 @@ namespace Orbit.Services
             {
                 Running.TryRemove(p, out _);
             }
+            JobExecution.Token.ThrowIfCancellationRequested();
             if (p.ExitCode > okExitCodes)
             {
                 string reason = (errors.Trim().Length > 0 ? errors : output).Trim();

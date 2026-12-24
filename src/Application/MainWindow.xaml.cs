@@ -37,6 +37,8 @@ namespace Orbit
             AppThemeService.Apply(_settingsService.Current.Theme);
 
             InitializeComponent();
+            SettingsRecoveryText.Text = _settingsService.RecoveryStatus;
+            _settingsService.StatusChanged += () => SettingsRecoveryText.Text = _settingsService.RecoveryStatus;
 
             _engine = new ConversionEngine();
             _notifyService = new NotificationService();
@@ -60,6 +62,11 @@ namespace Orbit
             StateChanged += (_, _) => UpdateMaximizeState();
 
             Closing += MainWindow_Closing;
+            Loaded += (_, _) =>
+            {
+                if (_settingsService.RecoveryStatus is { } status)
+                    MessageBox.Show(this, status, "Settings recovery", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
         }
 
         private bool _loadingSettings;
@@ -236,6 +243,7 @@ namespace Orbit
 
         private async Task ProcessJobAsync(string filePath, WheelItem option)
         {
+            if (_exitRequested) return;
             ToolParameters? parameters;
             try
             {
@@ -252,20 +260,20 @@ namespace Orbit
                 return;
             }
 
-            // Conversions and tools can take minutes (video): show live progress in Recent activity and a toast
-            // until the result replaces them. Actions are instant and skip this, except packing an archive or a
-            // password archive, which can take as long as a conversion.
+            // Every operation may wait for a queue slot and needs a cancelable activity row.
+            // Keep progress toasts for long work or actions waiting behind another job.
             ToastNotificationWindow? progressToast = null;
             ConversionJob? running = null;
             IProgress<double>? progress = null;
-            if (option.Mode != WheelMode.Actions || option.Id is "act_zip" or "act_protect")
+            bool showProgressToast = option.Mode != WheelMode.Actions || option.Id is "act_zip" or "act_protect" or "act_unlock" or "act_sha256" || JobQueue.ActiveCount > 0;
             {
-                running = new ConversionJob { SourcePath = filePath, Option = option, TargetFormat = option.Title, IsRunning = true };
+                running = new ConversionJob { SourcePath = filePath, Option = option, TargetFormat = option.Title, IsRunning = true,
+                    Cancellation = new System.Threading.CancellationTokenSource() };
                 _history.Insert(0, running);
                 EmptyHistoryNotice.Visibility = Visibility.Collapsed;
                 ClearHistoryButton.Visibility = Visibility.Visible;
 
-                if (_settingsService.Current.ShowToastOnComplete)
+                if (_settingsService.Current.ShowToastOnComplete && showProgressToast)
                 {
                     string title = option.Id == ConversionEngine.CompressToolId ? "Compressing…"
                                  : option.Id == "act_zip" ? "Creating archive…"
@@ -283,7 +291,9 @@ namespace Orbit
                 });
             }
 
-            var job = await _engine.ExecuteAsync(filePath, option, _settingsService.Current, parameters, progress);
+            var job = await _engine.ExecuteAsync(filePath, option, _settingsService.Current, parameters, progress,
+                running?.Cancellation?.Token ?? default, state => { if (running != null) running.State = state; });
+            running?.Cancellation?.Dispose();
 
             Dispatcher.Invoke(() =>
             {
@@ -565,12 +575,20 @@ namespace Orbit
             _overlay.Close();
         }
 
-        private void ExitOrbit()
+        private async void ExitOrbit()
         {
             if (_exitRequested) return;
             _exitRequested = true;
+            JobQueue.CancelAll();
+            // Noninterruptible Office APIs must finish before their temporary output can be removed safely.
+            while (JobQueue.ActiveCount > 0) await Task.Delay(100);
             Close();
             Application.Current.Shutdown();
+        }
+
+        private void OnCancelHistoryJob(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement { DataContext: ConversionJob job }) job.Cancellation?.Cancel();
         }
 
         private void OnSettingChanged(object sender, RoutedEventArgs e)

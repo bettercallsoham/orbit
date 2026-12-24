@@ -144,7 +144,7 @@ namespace Orbit.Services
 
             DocumentKind kind = srcExt == "pdf" ? DocumentKind.Text : KindOf(srcExt) ?? throw new InvalidOperationException($".{srcExt} is not a supported document format.");
 
-            await Gate.WaitAsync();
+            await Gate.WaitAsync(JobExecution.Token);
             try
             {
                 if (srcExt == "pdf")
@@ -267,7 +267,7 @@ namespace Orbit.Services
             // Wrong-password attempts must not prompt; "\u0001" can never match a real password
             string open = openPassword ?? "\u0001";
 
-            await Gate.WaitAsync();
+            await Gate.WaitAsync(JobExecution.Token);
             try
             {
                 await RunStaAsync(() =>
@@ -790,7 +790,7 @@ namespace Orbit.Services
         public static async Task ExportPowerPointVideoAsync(string src, string dst, int secondsPerSlide = 5)
         {
             if (!HasPowerPoint) throw new InvalidOperationException("Recording a video with transitions needs Microsoft PowerPoint.");
-            await Gate.WaitAsync();
+            await Gate.WaitAsync(JobExecution.Token);
             try
             {
                 await RunStaAsync(() => CreateVideoWithPowerPoint(src, dst, secondsPerSlide), VideoTimeout);
@@ -961,6 +961,7 @@ namespace Orbit.Services
                 }
 
                 using var process = Process.Start(psi)!;
+                using var cancellation = JobExecution.Watch(process);
                 var output = process.StandardOutput.ReadToEndAsync();
                 var errors = process.StandardError.ReadToEndAsync();
                 using var cts = new CancellationTokenSource(Timeout);
@@ -975,6 +976,8 @@ namespace Orbit.Services
                 }
 
                 string produced = Path.Combine(outDir, Path.GetFileNameWithoutExtension(src) + "." + dstExt);
+                await Task.WhenAll(output, errors);
+                JobExecution.Token.ThrowIfCancellationRequested();
                 if (!File.Exists(produced))
                 {
                     throw new InvalidOperationException($"LibreOffice couldn't convert this file. {(await errors).Trim()} {(await output).Trim()}".Trim());

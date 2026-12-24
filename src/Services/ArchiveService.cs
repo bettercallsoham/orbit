@@ -289,6 +289,7 @@ namespace Orbit.Services
             foreach (string a in args) psi.ArgumentList.Add(a);
 
             using var p = Process.Start(psi)!;
+            using var cancellation = JobExecution.Watch(p);
             var stdout = p.StandardOutput.ReadToEndAsync();
             string errors = await p.StandardError.ReadToEndAsync();
             await p.WaitForExitAsync();

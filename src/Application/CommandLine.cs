@@ -26,8 +26,8 @@ namespace Orbit
             int outIndex = Array.IndexOf(args, "--out");
             string? outDir = outIndex > 0 && outIndex + 1 < args.Length ? Path.GetFullPath(args[outIndex + 1]) : null;
 
-            var items = FormatRegistry.GetWheelItems(file, WheelMode.Convert)
-                .Concat(FormatRegistry.GetWheelItems(file, WheelMode.Tools))
+            var items = OperationRegistry.Query(file, WheelMode.Convert)
+                .Concat(OperationRegistry.Query(file, WheelMode.Tools)).Select(operation => operation.ToWheelItem())
                 .ToList();
             if (choice == null)
             {

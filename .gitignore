@@ -26,3 +26,8 @@ Thumbs.db
 .DS_Store
 screenshots/
 installer/
+references/
+
+# Local planning and verification notes
+/improve.md
+/docs/PHASE1.md

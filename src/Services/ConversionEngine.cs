@@ -89,13 +89,43 @@ namespace Orbit.Services
         }
 
         public async Task<ConversionJob> ExecuteAsync(string sourcePath, WheelItem item, AppSettings settings, ToolParameters? parameters = null,
-            IProgress<double>? progress = null)
+            IProgress<double>? progress = null, CancellationToken cancellationToken = default, Action<JobState>? stateChanged = null)
         {
+            // Capture before the first await: edits in Settings or a reused dialog cannot change queued work.
+            var snapshot = Clone(settings);
+            var option = Clone(item);
+            var input = parameters == null ? null : Clone(parameters);
+            if (input?.Archive != null) input.Archive.Password = parameters!.Archive!.Password;
+            try
+            {
+                return await JobQueue.RunAsync(token => ExecuteCoreAsync(sourcePath, option, snapshot, input, progress, token),
+                    cancellationToken, stateChanged);
+            }
+            catch (OperationCanceledException)
+            {
+                return new ConversionJob { SourcePath = sourcePath, Option = option, TargetFormat = option.Title,
+                    State = JobState.Canceled, ErrorMessage = "Canceled.", EndTime = DateTime.Now };
+            }
+            catch (Exception ex)
+            {
+                return new ConversionJob { SourcePath = sourcePath, Option = option, TargetFormat = option.Title,
+                    State = JobState.Failed, ErrorMessage = SafeError(ex, input), DiagnosticCode = $"{ex.GetType().Name}:0x{ex.HResult:X8}", EndTime = DateTime.Now };
+            }
+        }
+
+        private static T Clone<T>(T value) => System.Text.Json.JsonSerializer.Deserialize<T>(
+            System.Text.Json.JsonSerializer.Serialize(value))!;
+
+        private async Task<ConversionJob> ExecuteCoreAsync(string sourcePath, WheelItem item, AppSettings settings, ToolParameters? parameters,
+            IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            using var execution = new JobExecution(cancellationToken);
+            using var outputs = new OutputService(sourcePath, parameters?.MergeInputs);
             var job = new ConversionJob
             {
                 SourcePath = sourcePath,
                 Option = item,
-                Parameters = parameters,
+                State = JobState.Running,
                 StartTime = DateTime.Now
             };
 
@@ -109,13 +139,16 @@ namespace Orbit.Services
                     ? "Folders are only supported by the Actions wheel."
                     : "Source file does not exist.";
                 job.EndTime = DateTime.Now;
+                job.State = JobState.Failed;
                 return job;
             }
 
-            job.OriginalSizeBytes = isDirectory ? 0 : new FileInfo(sourcePath).Length;
-
             try
             {
+                job.OriginalSizeBytes = isDirectory ? 0 : new FileInfo(sourcePath).Length;
+                cancellationToken.ThrowIfCancellationRequested();
+                // Parameters may contain secrets: retain only for execution, never on returned/history jobs.
+                job.Parameters = parameters;
                 switch (item.Mode)
                 {
                     case WheelMode.Convert:
@@ -128,17 +161,37 @@ namespace Orbit.Services
                         await HandleActionAsync(job, settings, progress);
                         break;
                 }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!job.IsSuccess && !File.Exists(job.TargetPath) && !Directory.Exists(job.TargetPath))
+                    throw new InvalidOperationException("The operation did not produce a result.");
+                job.TargetPath = await outputs.CommitAsync(job.TargetPath, cancellationToken);
+                job.OutcomeKind = job.ResultText != null ? JobOutcomeKind.Text
+                    : !outputs.HasWrittenOutputs ? JobOutcomeKind.Action
+                    : Directory.Exists(job.TargetPath) ? JobOutcomeKind.Folder : JobOutcomeKind.File;
+                job.IsSuccess = true;
+                job.State = JobState.Succeeded;
+            }
+            catch (OperationCanceledException)
+            {
+                job.IsSuccess = false;
+                job.State = JobState.Canceled;
+                job.ErrorMessage = "Canceled.";
+                job.TargetPath = "";
             }
             catch (Exception ex)
             {
                 job.IsSuccess = false;
-                job.ErrorMessage = ex.Message;
+                job.State = cancellationToken.IsCancellationRequested ? JobState.Canceled : JobState.Failed;
+                job.DiagnosticCode = $"{ex.GetType().Name}:0x{ex.HResult:X8}";
+                job.ErrorMessage = cancellationToken.IsCancellationRequested ? "Canceled." : SafeError(ex, parameters);
+                job.TargetPath = "";
             }
             finally
             {
+                job.Parameters = null;
                 job.EndTime = DateTime.Now;
                 // An existing target only means success if nothing failed (actions start with target = source)
-                if (job.ErrorMessage == null && File.Exists(job.TargetPath))
+                if (job.IsSuccess && File.Exists(job.TargetPath))
                 {
                     // Results written in place (hash, copy path) have no output file to compare sizes with
                     if (!string.Equals(job.TargetPath, job.SourcePath, StringComparison.OrdinalIgnoreCase))
@@ -150,6 +203,17 @@ namespace Orbit.Services
             }
 
             return job;
+        }
+
+        private static string SafeError(Exception error, ToolParameters? input)
+        {
+            string message = error is UnauthorizedAccessException ? "Windows denied access. Check file permissions and whether another app is using the file."
+                : error is IOException ? "The file could not be read or written. Check free space, the destination and whether another app is using it."
+                : error.Message;
+            foreach (string? secret in new[] { input?.Password, input?.Protection?.Password, input?.Protection?.ModifyPassword,
+                input?.Protection?.PermissionsPassword, input?.Archive?.Password })
+                if (!string.IsNullOrEmpty(secret)) message = message.Replace(secret, "[redacted]", StringComparison.Ordinal);
+            return message.Length > 600 ? message[..600] : message;
         }
 
         private async Task HandleConversionAsync(ConversionJob job, AppSettings settings, IProgress<double>? progress)
@@ -407,6 +471,7 @@ namespace Orbit.Services
         private static async Task<string> ExtractArchiveAsync(string src)
         {
             string dir = Path.Combine(Path.GetDirectoryName(src)!, ArchiveService.BaseName(src) + "_extracted");
+            dir = OutputService.Current?.Stage(dir, overwrite: false) ?? dir;
             await ArchiveService.ExtractAsync(src, dir);
             return dir;
         }
@@ -736,7 +801,7 @@ namespace Orbit.Services
 
                 case "act_copy_file":
                     string copyPath = GetTargetFilePath(job.SourcePath, Path.GetExtension(job.SourcePath).TrimStart('.'), settings, "_copy");
-                    File.Copy(job.SourcePath, copyPath, true);
+                    await Task.Run(() => File.Copy(job.SourcePath, copyPath, true));
                     job.TargetPath = copyPath;
                     job.IsSuccess = true;
                     break;
@@ -806,7 +871,10 @@ namespace Orbit.Services
                     break;
 
                 case "act_wallpaper":
-                    WindowsShellService.SetWallpaper(await SaveWallpaperCopyAsync(job.SourcePath));
+                    string wallpaper = await SaveWallpaperCopyAsync(job.SourcePath);
+                    WindowsShellService.SetWallpaper(wallpaper);
+                    foreach (string old in Directory.GetFiles(Path.GetDirectoryName(wallpaper)!))
+                        if (!string.Equals(old, wallpaper, StringComparison.OrdinalIgnoreCase)) TryDelete(old);
                     job.TargetFormat = "Wallpaper";
                     job.IsSuccess = true;
                     break;
@@ -840,7 +908,7 @@ namespace Orbit.Services
         {
             string dir = Path.Combine(AppPaths.UserDataDirectory, "Wallpaper");
             Directory.CreateDirectory(dir);
-            foreach (string old in Directory.GetFiles(dir)) TryDelete(old);
+            using var outputs = new OutputService(src);
 
             string ext = Path.GetExtension(src).TrimStart('.').ToLowerInvariant();
             string? temp = NeedsRasterizing(ext) ? await RasterizeAsync(src) : null;
@@ -853,17 +921,17 @@ namespace Orbit.Services
                 {
                     var image = ImageCodec.TryLoad(picture, applyOrientation: true, maxDimension: 0);
                     if (image == null) return null;
-                    string target = Path.Combine(dir, $"wallpaper-{stamp}.{(image.HasAlpha ? "png" : "jpg")}");
+                    string target = outputs.Stage(Path.Combine(dir, $"wallpaper-{stamp}.{(image.HasAlpha ? "png" : "jpg")}"), false);
                     if (image.HasAlpha) ImageCodec.SavePng(image.Bitmap, target);
                     else ImageCodec.SaveJpeg(image.Bitmap, target, 95, null);
                     return target;
                 });
-                if (saved != null) return saved;
+                if (saved != null) return await outputs.CommitAsync(saved, JobExecution.Token);
 
                 if (!IsFFmpegAvailable) throw new InvalidOperationException("Windows can't open this picture.");
-                string png = Path.Combine(dir, $"wallpaper-{stamp}.png");
+                string png = outputs.Stage(Path.Combine(dir, $"wallpaper-{stamp}.png"), false);
                 await RunFFmpegAsync(picture, new[] { "-i", picture, "-frames:v", "1", "-update", "1", png }, null);
-                return png;
+                return await outputs.CommitAsync(png, JobExecution.Token);
             }
             finally
             {
@@ -1134,6 +1202,7 @@ namespace Orbit.Services
         /// <summary>"name.ext" → "name_1.ext" (or a folder "name" → "name_1") until nothing exists at that path.</summary>
         private static string GetUniquePath(string path, AppSettings settings)
         {
+            if (OutputService.Current is { } outputs) return outputs.Stage(path, settings.OverwriteExisting);
             if (settings.OverwriteExisting && !Directory.Exists(path)) return path;
 
             string dir = Path.GetDirectoryName(path)!;
@@ -1160,6 +1229,8 @@ namespace Orbit.Services
             string cleanExt = targetExt.TrimStart('.');
             string candidate = Path.Combine(dir, $"{baseName}.{cleanExt}");
 
+            if (OutputService.Current is { } outputs) return outputs.Stage(candidate, settings.OverwriteExisting);
+
             if (settings.OverwriteExisting) return candidate;
 
             int counter = 1;
@@ -1184,7 +1255,7 @@ namespace Orbit.Services
                 byte[] buffer = new byte[1 << 20];
                 long total = stream.Length, done = 0;
                 int read;
-                while ((read = await stream.ReadAsync(buffer)) > 0)
+                while ((read = await stream.ReadAsync(buffer, JobExecution.Token)) > 0)
                 {
                     sha.AppendData(buffer, 0, read);
                     done += read;
@@ -1205,22 +1276,7 @@ namespace Orbit.Services
         /// </summary>
         private static void RunOnSta(Action action)
         {
-            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-            {
-                action();
-                return;
-            }
-
-            Exception? error = null;
-            var thread = new Thread(() =>
-            {
-                try { action(); }
-                catch (Exception ex) { error = ex; }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            if (error != null) throw new InvalidOperationException("Couldn't copy to the clipboard: " + error.Message, error);
+            ShellActionService.RunOnSta(action);
         }
     }
 }

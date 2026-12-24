@@ -234,6 +234,7 @@ namespace Orbit.Services
             try
             {
                 using var p = Process.Start(psi)!;
+                using var cancellation = JobExecution.Watch(p);
                 var stdout = p.StandardOutput.ReadToEndAsync();
                 var stderr = p.StandardError.ReadToEndAsync();
                 var exited = p.WaitForExitAsync();
@@ -245,6 +246,7 @@ namespace Orbit.Services
 
                 // A helper process (the crash reporter) can hold the output pipes open after the browser itself has exited
                 await Task.WhenAny(Task.WhenAll(stdout, stderr), Task.Delay(TimeSpan.FromSeconds(3)));
+                JobExecution.Token.ThrowIfCancellationRequested();
                 return stdout.IsCompletedSuccessfully ? stdout.Result : "";
             }
             finally

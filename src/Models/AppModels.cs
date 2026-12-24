@@ -234,11 +234,25 @@ namespace Orbit.Models
         public ArchiveOptions Clone() => (ArchiveOptions)MemberwiseClone();
     }
 
+    public enum JobState { Queued, Running, Succeeded, Failed, Canceled }
+    public enum JobOutcomeKind { None, File, Folder, Text, Action }
+
     public class ConversionJob : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        private JobState _state = JobState.Queued;
+        public JobState State
+        {
+            get => _state;
+            set { _state = value; PropertyChanged?.Invoke(this, new(nameof(State))); PropertyChanged?.Invoke(this, new(nameof(ProgressText))); }
+        }
+        public JobOutcomeKind OutcomeKind { get; set; }
+        public string? DiagnosticCode { get; set; }
+        public string? ErrorDetails => DiagnosticCode == null ? ErrorMessage : $"{ErrorMessage}\n{DiagnosticCode}";
+        [System.Text.Json.Serialization.JsonIgnore]
+        public System.Threading.CancellationTokenSource? Cancellation { get; set; }
 
         /// <summary>Placeholder shown in Recent activity while the work runs; replaced by the finished job.</summary>
         public bool IsRunning { get; init; }
@@ -264,7 +278,7 @@ namespace Orbit.Models
         /// <summary>False until the first report: the work can't be measured (yet), so show activity instead of a percentage.</summary>
         public bool HasProgress { get; private set; }
 
-        public string ProgressText => HasProgress ? $"{Progress * 100:0}%" : "Working…";
+        public string ProgressText => State == JobState.Queued ? "Queued" : HasProgress ? $"{Progress * 100:0}%" : "Working…";
         public ToolParameters? Parameters { get; set; }
         public string SourcePath { get; set; } = string.Empty;
         public string TargetPath { get; set; } = string.Empty;
@@ -311,6 +325,7 @@ namespace Orbit.Models
 
     public class AppSettings
     {
+        public int SchemaVersion { get; set; } = 1;
         /// <summary>Application color theme. Missing or invalid values resolve to Eclipse.</summary>
         public string Theme { get; set; } = "Eclipse";
         public bool SaveInSameDirectory { get; set; } = true;

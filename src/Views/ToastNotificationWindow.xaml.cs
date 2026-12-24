@@ -98,12 +98,20 @@ namespace Orbit.Views
                 // Nothing new to open when the result went to the clipboard
                 OpenFileBtn.Visibility = File.Exists(job.TargetPath) && job.ResultText == null ? Visibility.Visible : Visibility.Collapsed;
             }
+            else if (job.State == JobState.Canceled)
+            {
+                SetStatus("\uE711", "TextTertiaryBrush", "SurfaceRaisedBrush");
+                TitleText.Text = $"{job.Option.Title} canceled";
+                SubtitleText.Text = Path.GetFileName(job.SourcePath);
+                MetricsText.Text = job.DurationText;
+                OpenFileBtn.Visibility = Visibility.Collapsed;
+            }
             else
             {
                 SetStatus("\uE711", "DangerBrush", "DangerSubtleBrush");
                 TitleText.Text = $"{job.Option.Title} failed";
                 SubtitleText.Text = job.ErrorMessage ?? "Unknown error";
-                SubtitleText.ToolTip = job.ErrorMessage;
+                SubtitleText.ToolTip = job.ErrorDetails;
                 MetricsText.Text = Path.GetFileName(job.SourcePath);
                 OpenFileBtn.Visibility = Visibility.Collapsed;
             }

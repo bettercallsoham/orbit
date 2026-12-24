@@ -31,7 +31,7 @@ namespace Orbit.Services
     /// <summary>Runs FFmpeg with progress reporting, probes media, and detects which encoders actually work.</summary>
     public static class MediaToolkit
     {
-        public static async Task<MediaInfo> ProbeAsync(string ffmpeg, string path)
+        public static async Task<MediaInfo> ProbeAsync(string ffmpeg, string path, System.Threading.CancellationToken cancellationToken = default)
         {
             var psi = new ProcessStartInfo(ffmpeg)
             {
@@ -43,10 +43,12 @@ namespace Orbit.Services
             foreach (var a in new[] { "-hide_banner", "-nostdin", "-i", path }) psi.ArgumentList.Add(a);
 
             using var p = Process.Start(psi)!;
+            using var cancellation = JobExecution.Watch(p, cancellationToken);
             var outTask = p.StandardOutput.ReadToEndAsync();
             string err = await p.StandardError.ReadToEndAsync();
             await outTask;
             await p.WaitForExitAsync();
+            (cancellationToken.CanBeCanceled ? cancellationToken : JobExecution.Token).ThrowIfCancellationRequested();
             return ParseProbe(err);
         }
 
@@ -107,7 +109,7 @@ namespace Orbit.Services
         /// Throws with the tail of FFmpeg's log on failure.
         /// </summary>
         public static async Task RunAsync(string ffmpeg, IEnumerable<string> args, double durationSeconds = 0,
-            IProgress<double>? progress = null, string? workingDirectory = null)
+            IProgress<double>? progress = null, string? workingDirectory = null, System.Threading.CancellationToken cancellationToken = default)
         {
             var psi = new ProcessStartInfo(ffmpeg)
             {
@@ -122,6 +124,7 @@ namespace Orbit.Services
 
             using var p = new Process { StartInfo = psi };
             p.Start();
+            using var cancellation = JobExecution.Watch(p, cancellationToken);
 
             // Keep only the end of the log; that's where FFmpeg explains a failure
             var log = new StringBuilder();
@@ -148,6 +151,7 @@ namespace Orbit.Services
 
             await errTask;
             await p.WaitForExitAsync();
+            (cancellationToken.CanBeCanceled ? cancellationToken : JobExecution.Token).ThrowIfCancellationRequested();
             if (p.ExitCode != 0)
             {
                 throw new InvalidOperationException($"FFmpeg failed (exit code {p.ExitCode}): {SummarizeError(log.ToString())}");
@@ -241,9 +245,11 @@ namespace Orbit.Services
                                 psi.ArgumentList.Add(a);
                             }
                             using var p = Process.Start(psi)!;
+                            using var cancellation = JobExecution.Watch(p, cts.Token);
                             var errTask = p.StandardError.ReadToEndAsync();
-                            await p.WaitForExitAsync(cts.Token);
+                            await p.WaitForExitAsync();
                             await errTask;
+                            cts.Token.ThrowIfCancellationRequested();
                             return p.ExitCode == 0 ? enc : null;
                         }
                         catch
