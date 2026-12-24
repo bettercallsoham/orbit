@@ -31,7 +31,7 @@ namespace Orbit.Services
     /// <summary>Runs FFmpeg with progress reporting, probes media, and detects which encoders actually work.</summary>
     public static class MediaToolkit
     {
-        public static async Task<MediaInfo> ProbeAsync(string ffmpeg, string path, System.Threading.CancellationToken cancellationToken = default)
+        public static async Task<MediaInfo> ProbeAsync(string ffmpeg, string path, System.Threading.CancellationToken cancellationToken = default, bool localOnly = false)
         {
             var psi = new ProcessStartInfo(ffmpeg)
             {
@@ -40,7 +40,9 @@ namespace Orbit.Services
                 RedirectStandardError = true,
                 RedirectStandardOutput = true
             };
-            foreach (var a in new[] { "-hide_banner", "-nostdin", "-i", path }) psi.ArgumentList.Add(a);
+            foreach (var a in new[] { "-hide_banner", "-nostdin" }) psi.ArgumentList.Add(a);
+            if (localOnly) foreach (var a in new[] { "-protocol_whitelist", "file,pipe,crypto,data" }) psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add("-i"); psi.ArgumentList.Add(path);
 
             using var p = Process.Start(psi)!;
             using var cancellation = JobExecution.Watch(p, cancellationToken);
@@ -172,6 +174,10 @@ namespace Orbit.Services
         private static Task<HashSet<string>>? _encoders;
         private static Task<HashSet<string>>? _workingHardware;
         private static readonly object Sync = new();
+        public static void RefreshCapabilities()
+        {
+            lock (Sync) { _encoders = null; _workingHardware = null; }
+        }
 
         public static readonly string[] HardwareEncoders =
         {

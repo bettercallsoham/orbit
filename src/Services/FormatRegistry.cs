@@ -63,6 +63,7 @@ namespace Orbit.Services
             // Folders only support system actions that don't read file contents
             if (Directory.Exists(filePath))
             {
+                if (mode == WheelMode.Tools) return new() { InfoItem() };
                 return mode == WheelMode.Actions
                     ? GetActionItems(filePath).FindAll(x => x.Id is "act_copy_path" or "act_reveal" or "act_terminal" or "act_zip" or "act_protect")
                     : new List<WheelItem>();
@@ -276,6 +277,7 @@ namespace Orbit.Services
 
                 case FileCategory.Image:
                     AddCompress(list, filePath);
+                    if (currentExt == "JPG") list.Add(new WheelItem { Id = "tool_remove_gps", Title = "Remove GPS", Description = "JPEG copy: remove standard EXIF/XMP GPS fields; keep other metadata and image pixels", IconGlyph = "\uE707", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_crop", Title = "Crop", Description = "Pick the area to keep on a preview", IconGlyph = "", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_resize_50", Title = "Half Size", Description = "Halve image dimensions", IconGlyph = "\uE740", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_resize", Title = "Resize", Description = "Set pixels or a percentage; preserve aspect ratio and GIF animation", IconGlyph = "\uE740", Mode = WheelMode.Tools });
@@ -287,6 +289,7 @@ namespace Orbit.Services
 
                 case FileCategory.Video:
                     AddCompress(list, filePath);
+                    list.Add(new WheelItem { Id = "tool_image_sequence", Title = "Export Frames", Description = "Export a bounded PNG or EXR sequence; choose range and frame rate", IconGlyph = "\uE8B9", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_trim", Title = "Trim", Description = "Keep only the part between a start and end time", IconGlyph = "", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_crop", Title = "Crop", Description = "Pick the area of the picture to keep", IconGlyph = "", Mode = WheelMode.Tools });
                     list.Add(new WheelItem { Id = "tool_mute", Title = "Mute", Description = "Strip audio track from video", IconGlyph = "\uE74F", Mode = WheelMode.Tools });
@@ -347,8 +350,11 @@ namespace Orbit.Services
                     break;
             }
 
+            list.Insert(0, InfoItem());
             return list;
         }
+
+        private static WheelItem InfoItem() => new() { Id = "tool_info", Title = "File Info", Description = "Inspect file properties and available metadata without changing the file", IconGlyph = "\uE946", Mode = WheelMode.Tools };
 
         /// <summary>Extract Text: read the words in a picture (screenshots, photos of documents) with Windows OCR.</summary>
         private static void AddOcr(List<WheelItem> list)

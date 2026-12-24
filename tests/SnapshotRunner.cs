@@ -42,6 +42,18 @@ namespace Orbit.Tests
                 TargetPath = index == 2 ? "" : "export.png", ErrorMessage = index == 2 ? "The selected input no longer exists." : null }).ToArray()));
             Save((FrameworkElement)batch.Content, Path.Combine(outDir, "batch.png"), Color.FromRgb(0x15, 0x18, 0x20));
             batch.Close();
+            var settings = new SettingsService(Path.Combine(outDir, "snapshot-settings.json"));
+            PresetService.Save(settings.Current, PresetService.Create("PDF preview", pdf, new WheelItem { Id = "png", Mode = WheelMode.Convert, Extension = "png" },
+                new ToolParameters { PdfExport = new PdfExportOptions { Dpi = 96 } }));
+            var presets = new PresetWindow(new[] { pdf }, settings, _ => null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+            presets.Show(); Save((FrameworkElement)presets.Content, Path.Combine(outDir, "presets.png"), Color.FromRgb(0x15, 0x18, 0x20)); presets.Close();
+            var sequence = new ImageSequenceDialog(pdf, null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+            sequence.Show(); Save((FrameworkElement)sequence.Content, Path.Combine(outDir, "frames.png"), Color.FromRgb(0x15, 0x18, 0x20)); sequence.Close();
+            var metadata = new MetadataWindow(new[] { pdf }, new ConversionEngine(), settings.Current) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+            metadata.Show();
+            var until = DateTime.UtcNow.AddSeconds(3);
+            while (!metadata.HasResult && DateTime.UtcNow < until) PumpFor(TimeSpan.FromMilliseconds(30));
+            Save((FrameworkElement)metadata.Content, Path.Combine(outDir, "metadata.png"), Color.FromRgb(0x15, 0x18, 0x20)); metadata.Close();
         }
 
         public static void Run(string outDir)

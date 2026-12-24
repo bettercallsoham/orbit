@@ -242,7 +242,7 @@ namespace Orbit
             _trayService.ExitRequested += ExitOrbit;
         }
 
-        private async Task ProcessJobAsync(string filePath, WheelItem option)
+        private async Task ProcessJobAsync(string filePath, WheelItem option, ToolParameters? prepared = null)
         {
             if (_exitRequested) return;
             string? unavailable = OperationRegistry.Query(filePath, option.Mode).FirstOrDefault(item => item.Id == option.Id)?.UnavailableReason;
@@ -250,7 +250,8 @@ namespace Orbit
             ToolParameters? parameters;
             try
             {
-                if (!TryCollectToolParameters(filePath, option, out parameters)) return; // user cancelled
+                if (prepared != null) parameters = prepared;
+                else if (!TryCollectToolParameters(filePath, option, out parameters)) return; // user cancelled
             }
             catch (Exception ex)
             {
@@ -320,6 +321,12 @@ namespace Orbit
         private bool TryCollectToolParameters(string filePath, WheelItem option, out ToolParameters? parameters, IReadOnlyList<string>? selection = null)
         {
             parameters = null;
+            if (option.Id == "tool_image_sequence")
+            {
+                var frames = new ImageSequenceDialog(filePath, _engine.FFmpegPath);
+                if (frames.ShowDialog() != true) return false;
+                parameters = frames.Result; return true;
+            }
             if (option.Id == "tool_resize" || IsPdfImageExport(filePath, option))
             {
                 var dialog = new CoreOptionsDialog(filePath, option.Id == "tool_resize");

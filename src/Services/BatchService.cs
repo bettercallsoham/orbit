@@ -74,6 +74,7 @@ public sealed class BatchService
                 SourcePath = path, Option = job.Option, TargetFormat = job.TargetFormat, State = job.State,
                 IsSuccess = job.IsSuccess, TargetPath = job.TargetPath, OutputPaths = job.OutputPaths.ToList(),
                 ErrorMessage = job.ErrorMessage, DiagnosticCode = job.DiagnosticCode, ResultText = job.ResultText,
+                ResultSummary = job.ResultSummary, Metadata = job.Metadata,
                 OutcomeKind = job.OutcomeKind, StartTime = job.StartTime, EndTime = job.EndTime
             }).ToArray();
             for (int i = 0; i < outcomes.Length; i++) Report(i, outcomes[i], 1, true);

@@ -132,6 +132,7 @@ namespace Orbit.Services
             settings.WheelScale = double.IsFinite(settings.WheelScale) ? Math.Clamp(settings.WheelScale, 0.5, 2) : 0.85;
             settings.CustomOutputDirectory ??= "";
             settings.LastCompression ??= new();
+            settings.Presets = PresetService.Sanitize(settings.Presets);
             settings.NotificationHistory ??= new();
             settings.SeenNotificationIds ??= new();
             settings.DismissedNotificationIds ??= new();

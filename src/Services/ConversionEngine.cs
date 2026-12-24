@@ -26,7 +26,7 @@ namespace Orbit.Services
         public const string CompressToolId = "tool_compress";
 
         /// <summary>Looks for FFmpeg again, e.g. after installing it from Settings.</summary>
-        public void RefreshFFmpeg() { _ffmpegPath = FindFFmpeg(); CapabilityService.Refresh(); }
+        public void RefreshFFmpeg() { _ffmpegPath = FindFFmpeg(); CapabilityService.Refresh(); MediaToolkit.RefreshCapabilities(); }
 
         public bool IsFFmpegAvailable => !string.IsNullOrEmpty(_ffmpegPath) && File.Exists(_ffmpegPath);
         public string? FFmpegPath => _ffmpegPath;
@@ -132,7 +132,7 @@ namespace Orbit.Services
             bool isDirectory = Directory.Exists(sourcePath);
 
             // Folders are only valid for system actions (terminal, reveal, copy path)
-            if (!File.Exists(sourcePath) && !(isDirectory && item.Mode == WheelMode.Actions))
+            if (!File.Exists(sourcePath) && !(isDirectory && (item.Mode == WheelMode.Actions || item.Id == "tool_info")))
             {
                 job.IsSuccess = false;
                 job.ErrorMessage = isDirectory
@@ -487,6 +487,28 @@ namespace Orbit.Services
         {
             string sourceExt = FormatRegistry.NormalizeExtension(Path.GetExtension(job.SourcePath));
             job.TargetFormat = job.Option.Title;
+            if (job.Option.Id == "tool_info")
+            {
+                job.Metadata = await MetadataService.InspectAsync(job.SourcePath, IsFFmpegAvailable ? _ffmpegPath : null);
+                job.TargetPath = job.SourcePath; job.ResultSummary = $"{job.Metadata.Count} file properties"; job.IsSuccess = true;
+                return;
+            }
+            if (job.Option.Id == "tool_remove_gps")
+            {
+                job.TargetPath = GetTargetFilePath(job.SourcePath, "jpg", settings, "_no_gps");
+                await MetadataService.RemoveGpsAsync(job.SourcePath, job.TargetPath);
+                job.IsSuccess = true;
+                return;
+            }
+            if (job.Option.Id == "tool_image_sequence")
+            {
+                if (!IsFFmpegAvailable) throw new InvalidOperationException("Install FFmpeg to export video frames.");
+                var sequenceOptions = job.Parameters?.Sequence ?? throw new ArgumentException("Choose frame export settings first.");
+                string folder = GetUniquePath(Path.Combine(GetOutputDirectory(job.SourcePath, settings), Path.GetFileNameWithoutExtension(job.SourcePath) + "_frames"), settings);
+                int frames = await ImageSequenceService.ExportAsync(_ffmpegPath!, job.SourcePath, folder, sequenceOptions, progress);
+                job.TargetPath = folder; job.IsSuccess = true; job.ResultSummary = $"{frames:N0} {sequenceOptions.Format.ToUpperInvariant()} frames";
+                return;
+            }
 
             // Compress: lossless or lossy, any file kind (choices come from the Compress dialog)
             if (job.Option.Id == "tool_resize")

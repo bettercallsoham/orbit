@@ -373,8 +373,11 @@
                                 </Viewbox>
                                 <Grid Grid.Row="1" Margin="0,10,0,0">
                                     <TextBlock x:Name="PlaygroundInstructions" Style="{StaticResource Caption}" VerticalAlignment="Center"
-                                               TextWrapping="Wrap" Margin="0,0,62,0" FontSize="11" />
-                                    <Button Content="Close" Click="OnCancelPlaygroundWheel" HorizontalAlignment="Right" Padding="12,5" />
+                                               TextWrapping="Wrap" Margin="0,0,0,42" FontSize="11" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                        <Button Content="Presets…" Click="OnPresetsClick" Padding="12,5" Margin="0,0,8,0" />
+                                        <Button Content="Close" Click="OnCancelPlaygroundWheel" Padding="12,5" />
+                                    </StackPanel>
                                 </Grid>
                             </Grid>
                         </Grid>

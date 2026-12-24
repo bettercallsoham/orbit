@@ -24,6 +24,7 @@ public static class CapabilityService
     public static string? UnavailableReason(string source, WheelItem item, ConversionCapabilities? capabilities = null)
     {
         var c = capabilities ?? Current;
+        if (item.Id == "tool_info") return null;
         string ext = FormatRegistry.NormalizeExtension(Path.GetExtension(source));
         string target = FormatRegistry.NormalizeExtension(item.Extension);
         var kind = FormatRegistry.DetectCategory(source);

@@ -10,6 +10,7 @@ Click here to [Download](https://github.com/bettercallsoham/orbit/releases/downl
 - Navigate the wheel with arrow keys, confirm with Enter, or cancel with Esc.
 - See recent activity, progress, results, and actionable errors on Home.
 - Configure output location, wheel behavior, sound, notifications, accessibility, and optional engines.
+- Save named presets, automate batches through CLI/JSON manifests, inspect file properties, remove supported JPEG GPS metadata, and export bounded video frame sequences. See [productivity workflows](docs/PRODUCTIVITY.md).
 
 Drop or select multiple files to process them as a batch. The wheel offers operations common to the selection; folders are not expanded for conversions. The batch window shows an outcome for each input, overall progress, cancellation, retry for failed inputs, and output locations. Archive packs the selected items together; Merge PDFs lets you review their order before combining them. Available actions depend on the selected formats and installed tools.
 

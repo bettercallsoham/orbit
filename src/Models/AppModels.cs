@@ -52,6 +52,7 @@ namespace Orbit.Models
         public System.Collections.Generic.List<string> SelectionInputs { get; set; } = new();
         public ResizeOptions? Resize { get; set; }
         public PdfExportOptions? PdfExport { get; set; }
+        public ImageSequenceOptions? Sequence { get; set; }
 
         /// <summary>Current password, for Unlock.</summary>
         public string Password { get; set; } = string.Empty;
@@ -253,6 +254,28 @@ namespace Orbit.Models
         public int Dpi { get; set; } = 192;
     }
 
+    public sealed class ImageSequenceOptions
+    {
+        public double StartSeconds { get; set; }
+        public double? EndSeconds { get; set; }
+        public double FramesPerSecond { get; set; } = 1;
+        public int MaxFrames { get; set; } = 300;
+        public int MaxDimension { get; set; } = 1920;
+        public string Format { get; set; } = "png";
+    }
+
+    public sealed class SavedPreset
+    {
+        public int Version { get; set; } = 1;
+        public string Name { get; set; } = "";
+        public string OperationId { get; set; } = "";
+        public WheelMode Mode { get; set; }
+        public FileCategory? Category { get; set; }
+        public CompressionKind? CompressionKind { get; set; }
+        public string? SourceExtension { get; set; }
+        public ToolParameters Parameters { get; set; } = new();
+    }
+
     public enum JobState { Queued, Running, Succeeded, Failed, Canceled, Skipped }
     public enum JobOutcomeKind { None, File, Folder, Text, Action }
 
@@ -313,8 +336,10 @@ namespace Orbit.Models
 
         /// <summary>Value produced instead of a file (e.g. a checksum); shown in place of the size comparison.</summary>
         public string? ResultText { get; set; }
+        public string? ResultSummary { get; set; }
+        public Dictionary<string, string>? Metadata { get; set; }
 
-        public string DetailText => !string.IsNullOrEmpty(ResultText) ? $"Copied {ResultText}" : SizeComparisonText;
+        public string DetailText => ResultSummary ?? (!string.IsNullOrEmpty(ResultText) ? $"Copied {ResultText}" : SizeComparisonText);
 
         public string SourceFileName => System.IO.Path.GetFileName(SourcePath);
         public string TargetFileName => System.IO.Path.GetFileName(TargetPath);
@@ -396,6 +421,7 @@ namespace Orbit.Models
 
         /// <summary>Last choices made in the Archive dialog (the password is never saved).</summary>
         public ArchiveOptions? LastArchive { get; set; }
+        public List<SavedPreset> Presets { get; set; } = new();
 
         public static readonly string[] AvailableWheelKeys = { "Shift", "Control", "Alt", "Win", "Space" };
 

@@ -71,7 +71,7 @@ namespace Orbit
                 return;
             }
 
-            if (e.Args.Length > 0 && e.Args[0] == "--convert")
+            if (e.Args.Length > 0 && e.Args[0] is "--convert" or "--batch" or "--presets")
             {
                 // On the UI thread, like a job started from the wheel
                 Dispatcher.InvokeAsync(async () => Shutdown(await CommandLine.ConvertAsync(e.Args)));

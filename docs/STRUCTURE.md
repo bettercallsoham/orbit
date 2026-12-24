@@ -18,3 +18,5 @@ This is one native .NET 10 WPF application. `Orbit.csproj` stays at the root so 
 `Orbit.csproj` owns the application build. The `samples/` project is compiled separately. `tests/` contains the built-in verification commands invoked with `Orbit.dll --test`. Resources used at runtime are declared in `Orbit.csproj`; `LICENSE`, `COPYRIGHT`, and third-party notices stay at the repository root.
 
 Batch selections flow through `FileSelection`, `OperationRegistry` and `BatchService` into the existing conversion queue. `MainWindow.Batch.cs` collects options; `BatchWindow` presents per-input outcomes. See [batch and export workflows](WORKFLOWS.md) for behavior, module responsibilities and verification commands.
+
+`PresetService` owns the safe preset option schema. `MetadataService` and `ExifGpsCleaner` handle read-only inspection and narrow JPEG GPS editing. `ImageSequenceService` estimates and exports video frames. `CommandLine` shares the registry, engine and batch orchestration; [productivity workflows](PRODUCTIVITY.md) documents its manifests, options and exit codes.

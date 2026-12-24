@@ -11,16 +11,29 @@ public partial class MainWindow
 {
     private readonly HashSet<CancellationTokenSource> _batchCancellations = new();
 
-    private async Task ProcessSelectionAsync(IReadOnlyList<string> selection, WheelItem option)
+    private async Task ProcessSelectionAsync(IReadOnlyList<string> selection, WheelItem option, ToolParameters? prepared = null)
     {
         if (_exitRequested || selection.Count == 0) return;
         var files = FileSelection.Normalize(selection);
+        if (prepared?.Sequence is { } sequence && _engine.FFmpegPath is { } ffmpeg)
+        {
+            try
+            {
+                var estimates = new List<SequenceEstimate>();
+                foreach (string file in files) estimates.Add(ImageSequenceService.Estimate(await MediaToolkit.ProbeAsync(ffmpeg, file, localOnly: true), sequence));
+                if (estimates.Any(estimate => estimate.NeedsWarning) && MessageBox.Show(
+                    $"This preset requests {estimates.Sum(estimate => estimate.Frames):N0} frames and up to {estimates.Sum(estimate => estimate.RawBytes) / 1048576.0:N0} MB of raw pixel data before compression. Continue?",
+                    "Large frame export", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Frame export", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        }
+        if (option.Id == "tool_info") { new MetadataWindow(files, _engine, _settingsService.Current).Show(); return; }
         if (option.UnavailableReason != null)
         {
             MessageBox.Show(option.UnavailableReason, option.Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (files.Count == 1) { await ProcessJobAsync(files[0], option); return; }
+        if (files.Count == 1) { await ProcessJobAsync(files[0], option, prepared); return; }
         var parameters = new Dictionary<string, ToolParameters?>(StringComparer.OrdinalIgnoreCase);
         var shared = new Dictionary<string, ToolParameters?>();
         bool aggregate = option.Id is "act_zip" or "tool_pdf_merge" or "act_copy_path";
@@ -29,10 +42,12 @@ public partial class MainWindow
             // Finish all dialogs before starting any writers. Cancel leaves the full selection untouched.
             foreach (string file in aggregate ? files.Take(1) : files)
             {
+                if (prepared != null) { parameters[file] = prepared; continue; }
                 if (!File.Exists(file) && !Directory.Exists(file)) continue; // BatchService reports disappeared inputs.
                 if (!OperationRegistry.Query(file, option.Mode).Any(item => item.Id == option.Id && item.UnavailableReason == null)) continue;
                 string? key = option.Id == ConversionEngine.CompressToolId ? $"compress:{CompressionService.KindOf(file)}"
                     : option.Id == "tool_resize" ? "resize"
+                    : option.Id == "tool_image_sequence" ? "frames"
                     : IsPdfImageExport(file, option) ? "pdf-export" : null;
                 ToolParameters? input;
                 if (key != null && shared.TryGetValue(key, out input)) { parameters[file] = input; continue; }
@@ -77,4 +92,18 @@ public partial class MainWindow
 
     private static bool IsPdfImageExport(string path, WheelItem item) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         && item.Mode == WheelMode.Convert && item.Extension is "png" or "jpg" or "webp" or "tiff" or "pptx";
+
+    private void OnPresetsClick(object sender, RoutedEventArgs e)
+    {
+        if (_playgroundFiles.Count == 0) return;
+        var selection = _playgroundFiles;
+        var window = new PresetWindow(selection, _settingsService, option => TryCollectToolParameters(selection[0], option, out var input, selection) ? input : null);
+        window.RunRequested += async preset =>
+        {
+            var item = OperationRegistry.Query(selection[0], preset.Mode).FirstOrDefault(item => item.Id == preset.OperationId);
+            if (item == null) return;
+            await ProcessSelectionAsync(selection, item.ToWheelItem(), PresetService.SafeParameters(preset.Parameters));
+        };
+        window.Show();
+    }
 }
