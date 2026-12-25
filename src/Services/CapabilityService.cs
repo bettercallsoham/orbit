@@ -50,8 +50,7 @@ public static class CapabilityService
             return "A browser, Microsoft Office or LibreOffice is needed to render Markdown to PDF.";
         if (ext is "md" or "markdown" && target is "html" or "txt") return null;
         if (ext == "pdf")
-            return target == "docx" && !c.Word ? "Microsoft Word is needed for editable PDF conversion."
-                : target == "pptx" && !c.PowerPoint ? "Microsoft PowerPoint is needed to create picture slides."
+            return target == "pptx" && !c.PowerPoint ? "Microsoft PowerPoint is needed to create picture slides."
                 : target == "webp" && !c.FFmpeg ? "Install FFmpeg in Settings to encode WebP pages." : null;
         if (kind is FileCategory.Document or FileCategory.Spreadsheet or FileCategory.Presentation)
         {

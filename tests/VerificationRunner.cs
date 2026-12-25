@@ -48,6 +48,12 @@ namespace Orbit.Tests
                         CreateDummyPdf(pdf, pageCount: 2);
                         await ProtectionVerification.RunAsync(quick, quickSettings, tempDir, pdf);
                     }
+                    if (Array.IndexOf(only, "pdfword") >= 0)
+                    {
+                        string pdf = Path.Combine(tempDir, "pdfword_input.pdf");
+                        CreateDummyPdf(pdf, pageCount: 2);
+                        await DocumentVerification.VerifyPdfToDocxAsync(quick, quickSettings, pdf);
+                    }
                     Console.WriteLine("=== SELECTED VERIFICATION TESTS PASSED ===");
                     return;
                 }
@@ -258,7 +264,7 @@ namespace Orbit.Tests
                 int pageObj = objects.Count + 1;
                 int contentObj = pageObj + 1;
                 kids.Append($"{pageObj} 0 R ");
-                string stream = $"0.2 0.4 {0.5 + i * 0.3:0.0} rg 50 50 200 250 re f BT /F1 18 Tf 0 0 0 rg 50 340 Td (Hello page {i + 1}) Tj ET";
+                string stream = $"0.2 0.4 {0.5 + i * 0.3:0.0} rg 50 50 200 250 re f BT /F1 18 Tf 0 0 0 rg 50 340 Td (Hello page {i + 1} from Orbit conversion verification) Tj ET";
                 objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents {contentObj} 0 R " +
                             "/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>");
                 objects.Add($"<< /Length {stream.Length} >>\nstream\n{stream}\nendstream");

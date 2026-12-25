@@ -10,16 +10,20 @@
     <AssemblyName>Orbit</AssemblyName>
     <RootNamespace>Orbit</RootNamespace>
     <Product>Orbit</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationIcon>resources\Brand\orbit.ico</ApplicationIcon>
+    <StartupObject>Orbit.App</StartupObject>
     <!-- Research clones must never participate in SDK/WPF discovery or publishing. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);references\**;references/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);references\**;references/**;obj\**;obj/**;bin\**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
-    <Page Remove="src\Application\App.xaml" />
-    <ApplicationDefinition Include="src\Application\App.xaml" />
+    <ApplicationDefinition Remove="src\Application\App.xaml" />
   </ItemGroup>
+
+  <PropertyGroup Condition="'$(DistributionChannel)' == 'Store'">
+    <DefineConstants>$(DefineConstants);ORBIT_STORE</DefineConstants>
+  </PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="references\**" />
@@ -52,6 +56,7 @@
     <EmbeddedResource Include="COPYRIGHT" LogicalName="Orbit.Notices.COPYRIGHT" />
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="Orbit.Notices.THIRD-PARTY-NOTICES.txt" />
     <EmbeddedResource Include="resources\Fonts\OFL.txt" LogicalName="Orbit.Notices.Anton-OFL.txt" />
+    <EmbeddedResource Include="notifications.json" LogicalName="Orbit.Notifications.Feed" />
   </ItemGroup>
 
   <ItemGroup>
@@ -64,6 +69,10 @@
     <PackageReference Include="SharpCompress" Version="0.50.6" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(DistributionChannel)' != 'Store'">
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
 </Project>

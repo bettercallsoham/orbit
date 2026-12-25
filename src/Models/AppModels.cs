@@ -411,11 +411,8 @@ namespace Orbit.Models
         /// <summary>The "Recommended extras" prompt (FFmpeg, LibreOffice) was shown once; Settings › Engine has the same buttons.</summary>
         public bool ExtrasPromptShown { get; set; } = false;
 
-        /// <summary>
-        /// false (default): the wheel stays open after the shortcut key is let go; drop to choose, Esc to cancel.
-        /// true: hold-to-use; letting go of the shortcut key closes the wheel.
-        /// </summary>
-        public bool CloseWheelOnKeyRelease { get; set; } = false;
+        /// <summary>Legacy setting retained so older settings files remain readable. The floating wheel now always requires a held shortcut.</summary>
+        public bool CloseWheelOnKeyRelease { get; set; } = true;
 
         /// <summary>Last choices made in the Compress dialog, keyed by <see cref="CompressionKind"/> name.</summary>
         public System.Collections.Generic.Dictionary<string, CompressionOptions> LastCompression { get; set; } = new();

@@ -74,7 +74,8 @@ namespace Orbit.Tests
             await ConvertTo(engine, settings, docx, "txt", mustContain: "Quarterly report body text");
             await ConvertTo(engine, settings, docx, "doc");
             await ConvertTo(engine, settings, md, "docx");
-            if (DocumentEngine.HasWord) await ConvertTo(engine, settings, testPdf, "docx");
+            if (DocumentEngine.HasWord || DocumentEngine.LibreOfficePath != null)
+                await VerifyPdfToDocxAsync(engine, settings, testPdf);
 
             // Regression: background picture in the header + white text must survive Word → HTML, as one file
             if (DocumentEngine.HasWord)
@@ -151,6 +152,18 @@ namespace Orbit.Tests
             Console.WriteLine($"     XLSX wheel: {string.Join(", ", FormatRegistry.GetWheelItems(xlsx, WheelMode.Convert).ConvertAll(x => x.Title))}");
             Console.WriteLine($"     PPTX wheel: {string.Join(", ", FormatRegistry.GetWheelItems("deck.pptx", WheelMode.Convert).ConvertAll(x => x.Title))}");
             Console.WriteLine($"     PDF wheel:  {string.Join(", ", FormatRegistry.GetWheelItems(testPdf, WheelMode.Convert).ConvertAll(x => x.Title))}");
+        }
+
+        internal static async Task VerifyPdfToDocxAsync(ConversionEngine engine, AppSettings settings, string testPdf)
+        {
+            string pdfDocx = await ConvertTo(engine, settings, testPdf, "docx");
+            using var package = System.IO.Compression.ZipFile.OpenRead(pdfDocx);
+            using var documentXml = package.GetEntry("word/document.xml")?.Open()
+                ?? throw new Exception("PDF conversion did not produce a DOCX document part");
+            using var reader = new StreamReader(documentXml);
+            string xml = await reader.ReadToEndAsync();
+            if (!xml.Contains("Hello page 1") || xml.Contains("%PDF-"))
+                throw new Exception("PDF conversion imported raw PDF data instead of readable text");
         }
 
         private static async Task<string> ConvertTo(ConversionEngine engine, AppSettings settings, string src, string ext, string? mustContain = null)

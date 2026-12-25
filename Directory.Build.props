@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup Condition="'$(DistributionChannel)' == 'Store'">
+    <BaseIntermediateOutputPath>obj\Store\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>obj\Store\</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>bin\Store\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

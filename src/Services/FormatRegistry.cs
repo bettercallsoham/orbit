@@ -135,10 +135,7 @@ namespace Orbit.Services
 
                 case FileCategory.Document when currentExt == "PDF":
                     AddIfDifferent(list, "Picture slides", "PPTX: one picture per PDF page, not editable text (requires PowerPoint)", "pptx", SlideGlyph);
-                    if (DocumentEngine.HasWord)
-                    {
-                        AddIfDifferent(list, "Word", "Editable Word document (DOCX) via Word's PDF reflow", "docx", WordGlyph);
-                    }
+                    AddIfDifferent(list, "Word", "Editable text; scanned pages use OCR and may need proofreading", "docx", WordGlyph);
                     AddIfDifferent(list, "PNG", "Render every page to PNG", "png", "\uE91B");
                     AddIfDifferent(list, "JPG", "Render every page to JPG", "jpg", "\uE91B");
                     AddIfDifferent(list, "WEBP", "Render every page to WebP", "webp", "\uE774");

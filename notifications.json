@@ -1,6 +1,17 @@
 {
   "notifications": [
     {
+      "id": "orbit-1.2.0-release",
+      "title": "Orbit 1.2.0 is here",
+      "message": "A more polished Orbit, with safer conversions and faster everyday workflows.",
+      "description": "The dark interface, wheel, dialogs, settings, and notifications now have more consistent spacing, typography, and interaction states. Output handling is safer, with collision protection, cancellable jobs, and settings recovery. Batch workflows now include resize and PDF export controls, named presets, and command-line automation. File Info adds local previews, JPEG GPS removal, and video frame export. Notification history is improved, and announcement checks can be disabled in Settings. Wheel sound feedback is more reliable, including on Home.",
+      "buttonLabel": "View release",
+      "actionUrl": "https://github.com/bettercallsoham/orbit/releases/tag/v1.2.0",
+      "startDate": "2026-12-25T00:00:00Z",
+      "endDate": "2027-06-25T00:00:00Z",
+      "expiresAt": "2027-06-25T00:00:00Z"
+    },
+    {
       "id": "orbit-1.1.0-release",
       "title": "Orbit 1.1.0 is here",
       "message": "Meet Eclipse, Boreal, and Solstice in a refreshed Orbit interface.",

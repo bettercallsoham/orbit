@@ -128,8 +128,6 @@
 
                 <!-- Utilities + window controls -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                    <Button Style="{StaticResource IconButton}" Content="&#xE768;" Click="OnTestWheelClick" ToolTip="Preview the wheel safely — no action runs"
-                            WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,7,2,0" />
                     <Button Style="{StaticResource IconButton}" Content="&#xE8A0;" Click="OnMinimizeToTrayClick" ToolTip="Hide to system tray (keeps running)"
                             WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,7,10,0" />
                     <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" VerticalAlignment="Top" Margin="0,13,4,0" />
@@ -632,21 +630,6 @@
                                             VerticalAlignment="Center" ValueChanged="OnWheelScaleSliderChanged" />
                                 </StackPanel>
                             </Grid>
-                            <Border Style="{StaticResource RowDivider}" />
-                            <Grid Style="{StaticResource SettingRow}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="32" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="&#xE765;" Style="{StaticResource Icon}" HorizontalAlignment="Left" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Close when the shortcut key is released" FontWeight="SemiBold" />
-                                    <TextBlock Text="On: hold the key while you choose; letting go cancels. Off: the wheel stays open until you drop the file or press Esc." Style="{StaticResource Caption}" Margin="0,2,24,0" />
-                                </StackPanel>
-                                <CheckBox x:Name="CloseOnReleaseCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="False" VerticalAlignment="Center"
-                                          Checked="OnSettingChanged" Unchecked="OnSettingChanged" />
-                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -930,7 +913,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Portfolio" Style="{StaticResource Caption}" Margin="0,0,0,8" />
                                 <TextBlock Grid.Column="1" Margin="0,0,0,8">
-                                    <Hyperlink NavigateUri="https://bettercallsoham.vercel.app/" RequestNavigate="OnLinkRequestNavigate" Focusable="True" Foreground="{DynamicResource AccentHoverBrush}">https://bettercallsoham.vercel.app/ ↗</Hyperlink>
+                                    <Hyperlink NavigateUri="https://bettercallsoham.vercel.app" RequestNavigate="OnLinkRequestNavigate" Focusable="True" Foreground="{DynamicResource AccentHoverBrush}">https://bettercallsoham.vercel.app/ ↗</Hyperlink>
                                 </TextBlock>
                                 <TextBlock Grid.Row="1" Text="GitHub" Style="{StaticResource Caption}" />
                                 <TextBlock Grid.Row="1" Grid.Column="1">
@@ -940,15 +923,9 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SettingsGroup}" Padding="24" Margin="0,0,0,18">
-                        <StackPanel>
-                            <TextBlock Text="INSPIRATION" Style="{StaticResource Overline}" Margin="0,0,0,10" />
-                            <TextBlock FontSize="16" FontWeight="SemiBold">
-                                <Hyperlink NavigateUri="https://www.tangerineformac.com/" RequestNavigate="OnLinkRequestNavigate" Focusable="True" Foreground="{DynamicResource AccentHoverBrush}" ToolTip="https://www.tangerineformac.com/">Inspired by Tangerine for Mac ↗</Hyperlink>
-                            </TextBlock>
-                            <TextBlock Text="Its contextual file workflow inspired Orbit's interaction design. Orbit is an independent Windows application." Style="{StaticResource Caption}" Margin="0,9,0,0" />
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="orbit" FontFamily="{StaticResource DisplayFont}" FontSize="184"
+                               Foreground="{DynamicResource AccentBrush}" Opacity="0.13"
+                               HorizontalAlignment="Center" Margin="0,-40,0,0" />
 
                 </StackPanel>
             </ScrollViewer>

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -125,9 +127,10 @@ namespace Orbit.Services
             _hookThread = null;
             _keyboardProc = null;
             _mouseProc = null;
+            _heldShortcutKeys.Clear();
         }
 
-        private void Post(Action action) => _ui?.BeginInvoke(DispatcherPriority.Input, action);
+        private void Post(Action action, DispatcherPriority priority = DispatcherPriority.Input) => _ui?.BeginInvoke(priority, action);
 
         public string ConvertKeyName { get; set; } = "Shift";
         public string ToolsKeyName { get; set; } = "Control";
@@ -135,12 +138,15 @@ namespace Orbit.Services
 
         public void UpdateKeyBindings(string convertKey, string toolsKey, string actionsKey)
         {
+            _heldShortcutKeys.Clear();
+            _lastModifierVk = 0;
             ConvertKeyName = string.IsNullOrWhiteSpace(convertKey) ? "Shift" : convertKey;
             ToolsKeyName = string.IsNullOrWhiteSpace(toolsKey) ? "Control" : toolsKey;
             ActionsKeyName = string.IsNullOrWhiteSpace(actionsKey) ? "Alt" : actionsKey;
         }
 
         private int _lastModifierVk = 0;
+        private readonly ConcurrentDictionary<int, byte> _heldShortcutKeys = new();
 
         private IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
@@ -162,6 +168,7 @@ namespace Orbit.Services
                     }
                     else if (IsConfiguredModifierKey(vkCode))
                     {
+                        _heldShortcutKeys.TryAdd(vkCode, 0);
                         // Prevent auto-repeat from spamming reposition while key is held down
                         if (vkCode == _lastModifierVk)
                         {
@@ -188,14 +195,15 @@ namespace Orbit.Services
                 {
                     if (IsConfiguredModifierKey(vkCode))
                     {
+                        _heldShortcutKeys.TryRemove(vkCode, out _);
                         if (vkCode == _lastModifierVk)
                         {
                             _lastModifierVk = 0;
                         }
 
-                        if (TrackMouse && GetModeForVk(vkCode) is WheelMode released)
+                        if (GetModeForVk(vkCode) is WheelMode released)
                         {
-                            Post(() => ShortcutReleased?.Invoke(released));
+                            Post(() => ShortcutReleased?.Invoke(released), DispatcherPriority.Send);
                         }
                     }
                 }
@@ -241,6 +249,17 @@ namespace Orbit.Services
             if (MatchesKey(vk, ToolsKeyName)) return WheelMode.Tools;
             if (MatchesKey(vk, ActionsKeyName)) return WheelMode.Actions;
             return null;
+        }
+
+        public bool IsShortcutHeld(WheelMode mode)
+        {
+            string name = mode switch
+            {
+                WheelMode.Convert => ConvertKeyName,
+                WheelMode.Tools => ToolsKeyName,
+                _ => ActionsKeyName
+            };
+            return _heldShortcutKeys.Keys.Any(vk => MatchesKey(vk, name));
         }
 
         private bool IsConfiguredModifierKey(int vk)

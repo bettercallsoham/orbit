@@ -12,8 +12,26 @@ namespace Orbit
     {
         private bool _syncingStartup;
 
-        private void RefreshInstallState()
+        private async void RefreshInstallState()
         {
+            if (DistributionService.Channel != DistributionChannel.GitHub || InstallService.IsVelopackInstalled)
+            {
+                bool store = DistributionService.Channel == DistributionChannel.MicrosoftStore;
+                InstallTitleText.Text = store ? "Microsoft Store installation" : "Orbit installation";
+                InstallStatusText.Text = store
+                    ? "Installed and updated through Microsoft Store."
+                    : InstallService.IsVelopackInstalled ? "Installed with Orbit-Setup.exe. Updates are managed by Velopack."
+                    : "This package is managed by its distributor.";
+                InstallButton.Visibility = Visibility.Collapsed;
+                UninstallButton.Visibility = Visibility.Collapsed;
+                InstallDesktopShortcutCheck.Visibility = Visibility.Collapsed;
+                StartWithWindowsCheck.IsEnabled = store || InstallService.IsVelopackInstalled;
+                StartupDescText.Text = store
+                    ? "Windows manages this startup task. You can also change it in Settings > Apps > Startup."
+                    : "Opens quietly in the system tray when you sign in.";
+                await RefreshStartupToggleAsync();
+                return;
+            }
             bool installed = InstallService.IsInstalled;
             bool runningInstalled = InstallService.IsRunningInstalled;
             bool hasExe = InstallService.CurrentExePath != null;
@@ -49,9 +67,7 @@ namespace Orbit
             InstallDesktopShortcutCheck.Visibility = runningInstalled ? Visibility.Collapsed : Visibility.Visible;
             InstallDesktopShortcutCheck.IsEnabled = hasExe && !runningInstalled;
 
-            _syncingStartup = true;
-            StartWithWindowsCheck.IsChecked = InstallService.IsStartWithWindowsEnabled;
-            _syncingStartup = false;
+            await RefreshStartupToggleAsync();
             StartWithWindowsCheck.IsEnabled = installed || hasExe;
             StartupDescText.Text = installed || runningInstalled
                 ? "Opens quietly in the system tray when you sign in, so the wheel is always ready"
@@ -61,17 +77,29 @@ namespace Orbit
 
         }
 
-        private void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)
+        private async System.Threading.Tasks.Task RefreshStartupToggleAsync()
+        {
+            _syncingStartup = true;
+            try { StartWithWindowsCheck.IsChecked = await InstallService.IsStartupEnabledAsync(); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                StartWithWindowsCheck.IsEnabled = false;
+                StartupDescText.Text = $"Windows startup is unavailable: {ex.Message}";
+            }
+            finally { _syncingStartup = false; }
+        }
+
+        private async void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)
         {
             if (_syncingStartup || _settingsService == null) return;
             bool enabled = StartWithWindowsCheck.IsChecked == true;
             try
             {
-                InstallService.SetStartWithWindows(enabled);
+                await InstallService.SetStartupEnabledAsync(enabled);
                 _settingsService.Current.StartWithWindows = enabled;
                 _settingsService.SaveSettings(_settingsService.Current);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException or System.Runtime.InteropServices.COMException)
             {
                 OrbitPrompt.Show(this, $"Couldn't change the startup setting:\n{ex.Message}", "Start with Windows", MessageBoxButton.OK, MessageBoxImage.Warning);
             }

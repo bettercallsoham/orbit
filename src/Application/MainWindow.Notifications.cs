@@ -19,6 +19,7 @@ public partial class MainWindow
     {
         _remoteNotifications = new RemoteNotificationService(_settingsService);
         _remoteNotifications.Changed += RefreshRemoteNotificationUi;
+        _remoteNotifications.LoadBundledReleaseAnnouncement();
         _remoteNotificationTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
         _remoteNotificationTimer.Tick += async (_, _) => await _remoteNotifications.FetchIfDueAsync();
         _remoteNotificationTimer.Start();

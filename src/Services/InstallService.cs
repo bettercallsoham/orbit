@@ -5,6 +5,15 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using System.Threading.Tasks;
+#if ORBIT_STORE
+using Windows.ApplicationModel;
+#endif
+#if !ORBIT_STORE
+using Velopack;
+using Velopack.Locators;
+using Velopack.Sources;
+#endif
 
 namespace Orbit.Services
 {
@@ -22,6 +31,7 @@ namespace Orbit.Services
         private const string ExeName = "Orbit.exe";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "Orbit";
+        private const string StartupTaskId = "OrbitStartup";
         private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Orbit";
 
         public static string InstallDirectory { get; } = Path.Combine(
@@ -50,6 +60,19 @@ namespace Orbit.Services
         }
 
         public static bool IsInstalled => File.Exists(InstalledExePath);
+
+        public static bool IsVelopackInstalled
+        {
+            get
+            {
+#if !ORBIT_STORE
+                return DistributionService.Channel == DistributionChannel.GitHub &&
+                    new UpdateManager(new GithubSource(UpdateService.RepoUrl, null, false)).IsInstalled;
+#else
+                return false;
+#endif
+            }
+        }
 
         private static string? ExternalUninstallerPath =>
             Directory.Exists(InstallDirectory)
@@ -92,13 +115,49 @@ namespace Orbit.Services
             }
         }
 
+        public static async Task<bool> IsStartupEnabledAsync()
+        {
+            if (DistributionService.Channel == DistributionChannel.GitHub) return IsStartWithWindowsEnabled;
+#if ORBIT_STORE
+            if (DistributionService.Channel == DistributionChannel.MicrosoftStore)
+            return (await StartupTask.GetAsync(StartupTaskId)).State == StartupTaskState.Enabled;
+#endif
+            throw new InvalidOperationException("Startup is controlled by this package's distributor.");
+        }
+
+        public static async Task SetStartupEnabledAsync(bool enabled)
+        {
+            if (DistributionService.Channel == DistributionChannel.GitHub)
+            {
+                SetStartWithWindows(enabled);
+                return;
+            }
+#if ORBIT_STORE
+            if (DistributionService.Channel == DistributionChannel.MicrosoftStore)
+            {
+            var task = await StartupTask.GetAsync(StartupTaskId);
+            if (enabled)
+            {
+                if (task.State == StartupTaskState.DisabledByUser || task.State == StartupTaskState.DisabledByPolicy)
+                    throw new InvalidOperationException("Windows has disabled Orbit at startup. Enable it in Windows Settings > Apps > Startup.");
+                if (task.State != StartupTaskState.Enabled &&
+                    await task.RequestEnableAsync() != StartupTaskState.Enabled)
+                    throw new InvalidOperationException("Windows did not enable Orbit at startup. Check Settings > Apps > Startup.");
+            }
+            else if (task.State == StartupTaskState.Enabled) task.Disable();
+                return;
+            }
+#endif
+            throw new InvalidOperationException("Startup is controlled by this package's distributor.");
+        }
+
         /// <summary>Points the Run entry at the installed copy if there is one, otherwise at this exe.</summary>
         public static void SetStartWithWindows(bool enabled)
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
             if (enabled)
             {
-                string exe = IsInstalled ? InstalledExePath : CurrentExePath
+                string exe = IsVelopackInstalled ? VelopackStubPath() : IsInstalled ? InstalledExePath : CurrentExePath
                     ?? throw new InvalidOperationException("Start with Windows needs the packaged Orbit executable.");
                 key.SetValue(RunValueName, $"\"{exe}\" {BackgroundArg}");
             }
@@ -106,6 +165,34 @@ namespace Orbit.Services
             {
                 key.DeleteValue(RunValueName, throwOnMissingValue: false);
             }
+        }
+
+        private static string VelopackStubPath(bool requireExists = true)
+        {
+#if !ORBIT_STORE
+            string root = VelopackLocator.Current.RootAppDir
+                ?? throw new InvalidOperationException("Cannot find this Velopack installation.");
+            string stub = Path.Combine(root, ExeName);
+            if (requireExists && !File.Exists(stub))
+                throw new FileNotFoundException("Orbit's installed launcher is missing.", stub);
+            return stub;
+#else
+            throw new InvalidOperationException("Velopack is not available in Store builds.");
+#endif
+        }
+
+        public static void EnableStartupAfterVelopackInstall()
+        {
+            // Fast install hook: only the initial install opts in. Updates never override the user's toggle.
+            if (DistributionService.Channel != DistributionChannel.GitHub) return;
+            using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+            key.SetValue(RunValueName, $"\"{VelopackStubPath(requireExists: false)}\" {BackgroundArg}");
+        }
+
+        public static void RemoveStartupAfterVelopackUninstall()
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+            key?.DeleteValue(RunValueName, throwOnMissingValue: false);
         }
 
         // ------------------------------------------------------------------ install / uninstall

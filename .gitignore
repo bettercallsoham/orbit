@@ -24,12 +24,16 @@ TestResults/
 *.snk
 Thumbs.db
 .DS_Store
-screenshots/
-installer/
+/installer/*
+!/installer/Orbit.iss
+!/installer/build-installer.ps1
+!/installer/build-github.ps1
+!/installer/store/
+!/installer/store/*
 references/
 
 # Local planning and verification notes
 /improve.md
 /docs/PHASE1.md
 DESIGN_SYSTEM.md
-RELEASE_CHECKLIST.md 
+RELEASE_CHECKLIST.md

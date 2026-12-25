@@ -90,8 +90,7 @@ namespace Orbit
             WheelScaleSlider.Value = s.WheelScale;
             UpdateWheelScaleLabel(s.WheelScale);
             SoundFeedbackCheck.IsChecked = s.SoundFeedbackEnabled;
-            CloseOnReleaseCheck.IsChecked = s.CloseWheelOnKeyRelease;
-            _overlay.SetHoldToUse(s.CloseWheelOnKeyRelease);
+            _overlay.SetHoldToUse(true);
             SoundService.Instance.IsEnabled = s.SoundFeedbackEnabled;
             ShowKeyHintsCheck.IsChecked = s.ShowKeyHints;
             ReduceMotionCheck.IsChecked = s.ReduceMotion;
@@ -180,7 +179,8 @@ namespace Orbit
 
             _hookService.TriggerWheelRequested += (mode, screenPt, filePath) =>
             {
-                _overlay.ShowAt(screenPt, mode, filePath);
+                if (_hookService.IsShortcutHeld(mode))
+                    _overlay.ShowAt(screenPt, mode, filePath, stillHeld: () => _hookService.IsShortcutHeld(mode));
             };
 
             _hookService.DismissWheelRequested += () =>
@@ -200,10 +200,10 @@ namespace Orbit
 
             _hookService.WheelNavigationRequested += key => _overlay.HandleNavigationKey(key);
 
-            // Hold-to-use mode: letting go of the active wheel's key cancels it
+            // The floating wheel exists only while its activation key is held.
             _hookService.ShortcutReleased += (mode) =>
             {
-                if (_settingsService.Current.CloseWheelOnKeyRelease && _overlay.IsVisible && _overlay.CurrentMode == mode)
+                if (_overlay.IsVisible && _overlay.CurrentMode == mode)
                 {
                     _overlay.Dismiss();
                 }
@@ -583,11 +583,6 @@ namespace Orbit
 
         #region Actions and Settings
 
-        private void OnTestWheelClick(object sender, RoutedEventArgs e)
-        {
-            _overlay.ShowCentered(this, WheelMode.Convert);
-        }
-
         /// <summary>Started with Windows: create the window (hooks and tray need its handle) without showing it.</summary>
         public void StartHidden()
         {
@@ -643,8 +638,6 @@ namespace Orbit
             s.FetchAnnouncements = AnnouncementCheck.IsChecked == true;
             s.OverwriteExisting = OverwriteCheck.IsChecked == true;
             s.SoundFeedbackEnabled = SoundFeedbackCheck.IsChecked == true;
-            s.CloseWheelOnKeyRelease = CloseOnReleaseCheck.IsChecked == true;
-            _overlay.SetHoldToUse(s.CloseWheelOnKeyRelease);
             s.ReduceMotion = ReduceMotionCheck.IsChecked == true;
             RadialWheelCanvas.ReduceMotion = s.ReduceMotion;
             if (s.ShowKeyHints != (ShowKeyHintsCheck.IsChecked == true))
@@ -663,6 +656,7 @@ namespace Orbit
             _settingsService.SaveSettings(s);
             if (ReferenceEquals(sender, AnnouncementCheck))
             {
+                if (s.FetchAnnouncements) _remoteNotifications?.LoadBundledReleaseAnnouncement();
                 RefreshRemoteNotificationUi();
                 if (s.FetchAnnouncements && _remoteNotifications != null) _ = _remoteNotifications.FetchIfDueAsync();
             }

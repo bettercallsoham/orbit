@@ -185,7 +185,7 @@ namespace Orbit.Views
         /// Opens the wheel centered on <paramref name="screenPoint"/>, in physical screen pixels (what the
         /// low-level hooks report).
         /// </summary>
-        public void ShowAt(Point screenPoint, WheelMode mode, string? initialFile = null, bool isDemo = false)
+        public void ShowAt(Point screenPoint, WheelMode mode, string? initialFile = null, bool isDemo = false, Func<bool>? stillHeld = null)
         {
             if (IsVisible)
             {
@@ -207,6 +207,9 @@ namespace Orbit.Views
             var activeFiles = initialFile == null ? ShellSelectionService.GetSelectedOrFocusedFiles() : new List<string> { initialFile };
             if (activeFiles.Count > 0) SetCurrentFiles(activeFiles);
             else ShowNoFile();
+
+            // Explorer selection lookup can outlive a quick key tap. Never show a stale wheel.
+            if (stillHeld != null && !stillHeld()) return;
 
             // Hidden until it's in place: Show() first appears wherever the window was last time.
             // Clear the last open animation first, or its held end value would override this.

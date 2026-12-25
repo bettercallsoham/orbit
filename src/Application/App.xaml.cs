@@ -3,11 +3,31 @@ using System.Threading;
 using System.Windows;
 using Orbit.Services;
 using System.Runtime.InteropServices;
+#if !ORBIT_STORE
+using Velopack;
+#endif
 
 namespace Orbit
 {
     public partial class App : Application
     {
+        [STAThread]
+        public static void Main()
+        {
+#if !ORBIT_STORE
+            if (DistributionService.Channel == DistributionChannel.GitHub)
+            {
+                VelopackApp.Build()
+                    .OnAfterInstallFastCallback(_ => InstallService.EnableStartupAfterVelopackInstall())
+                    .OnBeforeUninstallFastCallback(_ => InstallService.RemoveStartupAfterVelopackUninstall())
+                    .Run();
+            }
+#endif
+            var app = new App();
+            app.InitializeComponent();
+            app.Run();
+        }
+
         private Mutex? _singleInstanceMutex;
 
         [DllImport("kernel32.dll")]
@@ -108,14 +128,19 @@ namespace Orbit
                 return;
             }
 
-            Services.UpdateService.CleanupAfterUpdate();
             Services.InstallService.RefreshUninstallEntryVersion();
 
             base.OnStartup(e);
 
             var main = new MainWindow { JustInstalled = Array.IndexOf(e.Args, Services.InstallService.JustInstalledArg) >= 0 };
             MainWindow = main;
-            if (Array.IndexOf(e.Args, Services.InstallService.BackgroundArg) >= 0)
+            bool startupActivation = false;
+#if ORBIT_STORE
+            startupActivation = DistributionService.Channel == DistributionChannel.MicrosoftStore &&
+                global::Windows.ApplicationModel.AppInstance.GetActivatedEventArgs()?.Kind ==
+                    global::Windows.ApplicationModel.Activation.ActivationKind.StartupTask;
+#endif
+            if (Array.IndexOf(e.Args, Services.InstallService.BackgroundArg) >= 0 || startupActivation)
             {
                 // Started with Windows: stay in the tray. Hooks and the tray icon need the window handle, not a visible window.
                 main.StartHidden();

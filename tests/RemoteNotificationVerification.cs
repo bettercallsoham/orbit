@@ -62,6 +62,31 @@ public static class RemoteNotificationVerification
         Require(!RemoteNotificationService.IsSafeActionUrl("https://user:pass@example.com") &&
                 !RemoteNotificationService.IsSafeActionUrl("https://127.0.0.1/path") &&
                 RemoteNotificationService.IsSafeActionUrl("https://github.com/bettercallsoham/orbit"), "URL validation failed.");
+
+        string releasePath = Path.Combine(Path.GetTempPath(), "orbit-release-notice-test-" + Guid.NewGuid().ToString("N"), "settings.json");
+        var releaseSettings = new SettingsService(releasePath);
+        var releaseService = new RemoteNotificationService(releaseSettings);
+        var releaseDate = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        releaseSettings.Current.FetchAnnouncements = false;
+        releaseService.LoadBundledReleaseAnnouncement(releaseDate);
+        Require(releaseService.History.Count == 0, "Bundled release ignored the announcement setting.");
+        releaseSettings.Current.FetchAnnouncements = true;
+        releaseService.LoadBundledReleaseAnnouncement(releaseDate);
+        string releaseId = RemoteNotificationService.BundledReleaseId;
+        Require(releaseService.NextBanner(releaseDate)?.Id == releaseId && releaseService.History.Count == 1,
+            "Bundled release was not offered through notification history.");
+        releaseService.MarkBannerShown(releaseId);
+        releaseService.LoadBundledReleaseAnnouncement(releaseDate.AddDays(1));
+        Require(releaseService.NextBanner(releaseDate.AddDays(1)) == null && releaseService.History.Count == 1,
+            "Bundled release appeared again after dismissal.");
+        releaseService.SetRead(releaseId, true);
+        releaseSettings.Flush();
+        var reloadedRelease = new RemoteNotificationService(new SettingsService(releasePath));
+        reloadedRelease.LoadBundledReleaseAnnouncement(releaseDate.AddDays(2));
+        Require(reloadedRelease.History.Count == 1 && reloadedRelease.UnreadCount == 0 &&
+                reloadedRelease.NextBanner(releaseDate.AddDays(2)) == null,
+            "Bundled release acknowledgement did not persist.");
+        Directory.Delete(Path.GetDirectoryName(releasePath)!, recursive: true);
         Console.WriteLine("[notifications] feed validation, unread prompts, dates, deduplication, edits, persistence and URL safety passed");
     }
 

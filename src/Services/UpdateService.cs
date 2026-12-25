@@ -1,203 +1,125 @@
 using System;
-using System.Diagnostics;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+#if ORBIT_STORE
+using Windows.Services.Store;
+#endif
+#if !ORBIT_STORE
+using Velopack;
+using Velopack.Sources;
+#endif
 
-namespace Orbit.Services
+namespace Orbit.Services;
+
+public sealed record ReleaseInfo(string Version, string Notes, string PageUrl, long Size, object? Native);
+
+/// <summary>GitHub installations use Velopack; Store installations use Windows StoreContext.</summary>
+public static class UpdateService
 {
-    /// <summary>A published GitHub release: version, its "What's new" notes and the Windows exe to download.</summary>
-    public sealed record ReleaseInfo(string Version, string Tag, string Notes, string PageUrl, string? ExeUrl, string? ShaUrl, long ExeSize);
+    public const string RepoUrl = "https://github.com/bettercallsoham/orbit";
+    public const string ReleasesUrl = RepoUrl + "/releases";
+    private const string LatestApi = "https://api.github.com/repos/bettercallsoham/orbit/releases/latest";
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    /// <summary>
-    /// In-app updates from GitHub Releases. Only contacts GitHub when the user asks (Settings › System › Check for updates).
-    /// The running exe can't be overwritten but can be renamed, so an update downloads the new exe beside it, verifies its
-    /// SHA-256, swaps the files, and restarts. The old copy is deleted on the next start.
-    /// </summary>
-    public static class UpdateService
+    public static bool CanInstallInApp => DistributionService.Channel switch
     {
-        public const string RepoUrl = "https://github.com/bettercallsoham/orbit";
-        public static bool OrbitChannelConfigured => !string.IsNullOrWhiteSpace(RepoUrl);
-        public const string ReleasesUrl = RepoUrl + "/releases";
-        private const string LatestApi = "https://api.github.com/repos/bettercallsoham/orbit/releases/latest";
-        private const string ExeSuffix = "-win-x64.exe";
-        private const string NewSuffix = ".new";
-        private const string OldSuffix = ".old";
+#if ORBIT_STORE
+        DistributionChannel.MicrosoftStore => true,
+#endif
+        DistributionChannel.GitHub => InstallService.IsVelopackInstalled,
+        _ => false
+    };
 
-        private static readonly HttpClient Http = CreateClient();
-
-        private static HttpClient CreateClient()
+    public static async Task<ReleaseInfo?> CheckAsync(IntPtr windowHandle, CancellationToken ct)
+    {
+#if ORBIT_STORE
+        if (DistributionService.Channel == DistributionChannel.MicrosoftStore)
         {
-            var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan }; // downloads are ~170 MB; requests use their own tokens
-            client.DefaultRequestHeaders.UserAgent.ParseAdd($"Orbit/{InstallService.CurrentVersion}"); // GitHub rejects requests without one
-            return client;
+            var context = StoreContext.GetDefault();
+            WinRT.Interop.InitializeWithWindow.Initialize(context, windowHandle);
+            var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
+            ct.ThrowIfCancellationRequested();
+            if (updates.Count == 0) return null;
+            var main = updates.FirstOrDefault(u => u.Package.Id.FamilyName == Windows.ApplicationModel.Package.Current.Id.FamilyName) ?? updates[0];
+            var v = main.Package.Id.Version;
+            return new ReleaseInfo($"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}",
+                "The Microsoft Store manages this update and its release notes.", "", 0, updates);
         }
+#endif
+        if (DistributionService.Channel == DistributionChannel.OtherPackage)
+            throw new InvalidOperationException("This package is not signed by Microsoft Store. Install its update from the package distributor.");
 
-        /// <summary>Release builds are one self-contained exe that can replace itself; dev builds only link to the release page.</summary>
-        public static bool CanSelfUpdate => InstallService.IsSingleFile && InstallService.CurrentExePath != null;
-
-        public static string ReleasePageFor(string version) => $"{ReleasesUrl}/tag/v{version}";
-
-        public static async Task<ReleaseInfo> GetLatestAsync(CancellationToken ct)
+#if !ORBIT_STORE
+        var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));
+        if (manager.IsInstalled)
         {
-            if (!OrbitChannelConfigured) throw new InvalidOperationException("Orbit updates are not configured for this build.");
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            var update = await manager.CheckForUpdatesAsync();
+            ct.ThrowIfCancellationRequested();
+            if (update == null) return null;
+            var asset = update.TargetFullRelease;
+            return new ReleaseInfo(asset.Version.ToString(), asset.NotesMarkdown ?? string.Empty,
+                ReleasesUrl, asset.Size, update);
+        }
+#endif
+        // Portable and legacy copies can discover releases, then migrate using the installer.
+        using var request = new HttpRequestMessage(HttpMethod.Get, LatestApi);
+        request.Headers.UserAgent.ParseAdd($"Orbit/{InstallService.CurrentVersion}");
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var response = await Http.SendAsync(request, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new InvalidOperationException("No GitHub release is published yet.");
+        if ((int)response.StatusCode is 403 or 429)
+            throw new InvalidOperationException("GitHub is limiting update checks. Try again later.");
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        string tag = json.RootElement.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("Release tag is missing.");
+        string versionText = tag.TrimStart('v', 'V');
+        if (!IsNewer(versionText, InstallService.CurrentVersion)) return null;
+        string page = json.RootElement.TryGetProperty("html_url", out var html) ? html.GetString() ?? ReleasesUrl : ReleasesUrl;
+        string notes = json.RootElement.TryGetProperty("body", out var body) ? body.GetString() ?? string.Empty : string.Empty;
+        return new ReleaseInfo(versionText, notes, page, 0, null);
+    }
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, LatestApi);
-            request.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var response = await Http.SendAsync(request, timeout.Token);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("No releases have been published yet.");
-            if ((int)response.StatusCode == 403 || (int)response.StatusCode == 429) throw new InvalidOperationException("GitHub is limiting requests right now. Try again in a few minutes.");
-            response.EnsureSuccessStatusCode();
+    public static bool IsNewer(string latest, string current) =>
+        Version.TryParse(latest, out var l) && Version.TryParse(current, out var c) && l > c;
 
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-            var root = json.RootElement;
-            string tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("The release has no tag.");
-            string body = root.TryGetProperty("body", out var b) ? b.GetString() ?? string.Empty : string.Empty;
-            string page = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? ReleasesUrl : ReleasesUrl;
-
-            string? exeUrl = null, shaUrl = null;
-            long exeSize = 0;
-            if (root.TryGetProperty("assets", out var assets))
+    /// <returns>True if installation completed. Velopack normally exits during apply.</returns>
+    public static async Task<bool> InstallAsync(ReleaseInfo release, IntPtr windowHandle, IProgress<double> progress, CancellationToken ct)
+    {
+#if ORBIT_STORE
+        if (DistributionService.Channel == DistributionChannel.MicrosoftStore)
+        {
+            if (release.Native is not IReadOnlyList<StorePackageUpdate> updates)
+                throw new InvalidOperationException("Check for Store updates again before installing.");
+            var context = StoreContext.GetDefault();
+            WinRT.Interop.InitializeWithWindow.Initialize(context, windowHandle);
+            var operation = context.RequestDownloadAndInstallStorePackageUpdatesAsync(updates);
+            operation.Progress = (_, status) => progress.Report(status.PackageDownloadProgress);
+            var result = await operation;
+            return result.OverallState switch
             {
-                foreach (var asset in assets.EnumerateArray())
-                {
-                    string name = asset.GetProperty("name").GetString() ?? string.Empty;
-                    string url = asset.GetProperty("browser_download_url").GetString() ?? string.Empty;
-                    if (name.EndsWith(ExeSuffix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        exeUrl = url;
-                        exeSize = asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0;
-                    }
-                    else if (name.EndsWith(ExeSuffix + ".sha256", StringComparison.OrdinalIgnoreCase))
-                    {
-                        shaUrl = url;
-                    }
-                }
-            }
-
-            return new ReleaseInfo(tag.TrimStart('v', 'V'), tag, ExtractWhatsNew(body), page, exeUrl, shaUrl, exeSize);
+                StorePackageUpdateState.Completed => true,
+                StorePackageUpdateState.Canceled => false,
+                _ => throw new InvalidOperationException($"Microsoft Store could not install the update: {result.OverallState}.")
+            };
         }
-
-        /// <summary>True when <paramref name="latest"/> is a higher x.y.z than <paramref name="current"/>.</summary>
-        public static bool IsNewer(string latest, string current) =>
-            Version.TryParse(latest, out var l) && Version.TryParse(current, out var c) && l > c;
-
-        /// <summary>
-        /// Downloads the release exe next to the running one and checks it against the published SHA-256.
-        /// Returns the path of the verified file.
-        /// </summary>
-        public static async Task<string> DownloadAsync(ReleaseInfo release, IProgress<double> progress, CancellationToken ct)
+#endif
+#if !ORBIT_STORE
+        if (DistributionService.Channel == DistributionChannel.GitHub && release.Native is UpdateInfo update)
         {
-            if (!OrbitChannelConfigured) throw new InvalidOperationException("Orbit updates are not configured for this build.");
-            if (release.ExeUrl == null || release.ShaUrl == null) throw new InvalidOperationException("This release has no Windows download. Get it from the release page.");
-            string exe = InstallService.CurrentExePath ?? throw new InvalidOperationException("Can't find this program's file.");
-            string target = exe + NewSuffix;
-
-            string expected = (await Http.GetStringAsync(release.ShaUrl, ct)).Trim().Split(' ', '\t')[0].ToLowerInvariant();
-            if (!Regex.IsMatch(expected, "^[0-9a-f]{64}$")) throw new InvalidOperationException("The release's checksum file is unreadable.");
-
-            try
-            {
-                using (var response = await Http.GetAsync(release.ExeUrl, HttpCompletionOption.ResponseHeadersRead, ct))
-                {
-                    response.EnsureSuccessStatusCode();
-                    long total = response.Content.Headers.ContentLength ?? release.ExeSize;
-                    await using var source = await response.Content.ReadAsStreamAsync(ct);
-                    await using var file = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
-                    var buffer = new byte[1 << 16];
-                    long done = 0;
-                    int read;
-                    while ((read = await source.ReadAsync(buffer, ct)) > 0)
-                    {
-                        await file.WriteAsync(buffer.AsMemory(0, read), ct);
-                        done += read;
-                        if (total > 0) progress.Report((double)done / total);
-                    }
-                }
-
-                string actual;
-                await using (var check = File.OpenRead(target))
-                {
-                    actual = Convert.ToHexString(await SHA256.HashDataAsync(check, ct)).ToLowerInvariant();
-                }
-                if (actual != expected) throw new InvalidOperationException("The download doesn't match the published checksum, so it wasn't installed. Try again.");
-                return target;
-            }
-            catch
-            {
-                TryDelete(target);
-                throw;
-            }
+            var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));
+            if (!manager.IsInstalled)
+                throw new InvalidOperationException("Install Orbit with Orbit-Setup.exe before using in-app updates.");
+            await manager.DownloadUpdatesAsync(update, p => progress.Report(p / 100.0), ct);
+            ct.ThrowIfCancellationRequested();
+            manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
+            return true;
         }
-
-        /// <summary>Puts the downloaded exe in place of the running one and starts it. The caller then exits.</summary>
-        public static void ApplyAndRestart(string downloaded)
-        {
-            string exe = InstallService.CurrentExePath ?? throw new InvalidOperationException("Can't find this program's file.");
-            string old = exe + OldSuffix;
-            TryDelete(old);
-            if (File.Exists(old)) old = $"{exe}.{DateTime.Now:yyyyMMddHHmmss}{OldSuffix}"; // still locked by a previous copy
-
-            File.Move(exe, old); // allowed while running
-            try
-            {
-                File.Move(downloaded, exe);
-            }
-            catch
-            {
-                File.Move(old, exe);
-                throw;
-            }
-
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
-        }
-
-        /// <summary>At startup: removes the copy left behind by the last update and a half-finished download.</summary>
-        public static void CleanupAfterUpdate()
-        {
-            string? exe = InstallService.CurrentExePath;
-            string? dir = Path.GetDirectoryName(exe);
-            if (exe == null || dir == null) return;
-
-            TryDelete(exe + NewSuffix);
-            try
-            {
-                foreach (string old in Directory.EnumerateFiles(dir, Path.GetFileName(exe) + "*" + OldSuffix)) TryDelete(old);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-
-        /// <summary>
-        /// Keeps the "What's new" section of GitHub release notes as
-        /// plain text. Falls back to the whole body when there's no such section.
-        /// </summary>
-        internal static string ExtractWhatsNew(string body)
-        {
-            string text = body.Replace("\r\n", "\n");
-            var match = Regex.Match(text, @"^##+\s*What'?s new[^\n]*\n(?<notes>.*?)(?=^##\s|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
-            if (match.Success) text = match.Groups["notes"].Value;
-
-            var lines = text.Split('\n')
-                .Select(line => line.TrimEnd())
-                .Select(line => Regex.Replace(line, @"^(\s*)[-*]\s+", "$1• "))
-                .Select(line => Regex.Replace(line, @"^#+\s*", string.Empty))
-                .Select(line => Regex.Replace(line, @"\*\*(.+?)\*\*|`(.+?)`", m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value))
-                .Select(line => Regex.Replace(line, @"\[(.+?)\]\((.+?)\)", "$1"));
-            string result = string.Join("\n", lines).Trim();
-            return result.Length > 0 ? result : "No notes were published for this release.";
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+#endif
+        throw new InvalidOperationException("This copy cannot update in place. Install the latest Orbit-Setup.exe from the release page.");
     }
 }

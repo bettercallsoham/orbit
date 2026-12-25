@@ -15,6 +15,7 @@ namespace Orbit.Services;
 public sealed class RemoteNotificationService
 {
     public const string FeedUrl = "https://raw.githubusercontent.com/bettercallsoham/orbit/main/notifications.json";
+    internal const string BundledReleaseId = "orbit-1.2.0-release";
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly SettingsService _settings;
@@ -36,6 +37,24 @@ public sealed class RemoteNotificationService
     public RemoteNotification? NextBanner(DateTimeOffset now) => _settings.Current.NotificationHistory
         .Where(x => !x.IsRead && !x.BannerShown && IsActive(x, now))
         .OrderBy(x => x.FirstSeenUtc).FirstOrDefault();
+
+    /// <summary>Shows this build's release news even before the public feed is published or reachable.</summary>
+    public void LoadBundledReleaseAnnouncement(DateTimeOffset? now = null)
+    {
+        var state = _settings.Current;
+        if (!state.FetchAnnouncements) return;
+        if (state.SeenNotificationIds.Contains(BundledReleaseId, StringComparer.Ordinal) ||
+            state.DismissedNotificationIds.Contains(BundledReleaseId, StringComparer.Ordinal)) return;
+        using var feed = typeof(RemoteNotificationService).Assembly.GetManifestResourceStream("Orbit.Notifications.Feed")
+            ?? throw new InvalidDataException("The bundled notification feed is missing.");
+        using var buffer = new MemoryStream();
+        feed.CopyTo(buffer);
+        var release = ParseFeed(buffer.ToArray()).Where(x => x.Id == BundledReleaseId).ToList();
+        if (release.Count != 1) throw new InvalidDataException("The bundled release announcement is missing.");
+        Merge(state, release, now ?? DateTimeOffset.UtcNow);
+        Save();
+        Changed?.Invoke();
+    }
 
     public async Task FetchIfDueAsync()
     {

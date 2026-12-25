@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -34,11 +35,13 @@ namespace Orbit.Services
         private static readonly SemaphoreSlim Gate = new(1, 1);
 
         private static readonly Lazy<bool> WordInstalled = new(() => ProgIdExists("Word.Application"));
+        private static readonly Lazy<int> WordMajorVersion = new(GetWordMajorVersion);
         private static readonly Lazy<bool> ExcelInstalled = new(() => ProgIdExists("Excel.Application"));
         private static readonly Lazy<bool> PowerPointInstalled = new(() => ProgIdExists("PowerPoint.Application"));
         private static Lazy<string?> LibreOffice = new(FindLibreOffice);
 
         public static bool HasWord => WordInstalled.Value;
+        public static bool HasPdfReflow => HasWord && WordMajorVersion.Value >= 15;
         public static bool HasExcel => ExcelInstalled.Value;
         public static bool HasPowerPoint => PowerPointInstalled.Value;
         public static string? LibreOfficePath => LibreOffice.Value;
@@ -68,7 +71,7 @@ namespace Orbit.Services
 
             if (IsMarkdown(srcExt)) return dstExt is "html" or "docx" or "odt" or "pdf" or "rtf" or "txt";
 
-            // PDF → editable document needs Word's PDF reflow; LibreOffice opens PDFs as drawings
+            // PDF text can be written directly to DOCX; other document formats use an Office backend.
             if (srcExt == "pdf") return dstExt is "docx" or "odt" or "rtf" or "doc";
 
             return KindOf(srcExt) switch
@@ -143,6 +146,36 @@ namespace Orbit.Services
             }
 
             DocumentKind kind = srcExt == "pdf" ? DocumentKind.Text : KindOf(srcExt) ?? throw new InvalidOperationException($".{srcExt} is not a supported document format.");
+
+            if (srcExt == "pdf")
+            {
+                string extracted = await Task.Run(() => PdfToolsService.ExtractText(src), JobExecution.Token);
+                bool scanned = extracted.Count(char.IsLetterOrDigit) < 20 * Math.Max(1, PdfToolsService.GetPageCount(src));
+                if (scanned || !HasPdfReflow)
+                {
+                    string text = scanned
+                        ? OcrService.IsAvailable
+                            ? await OcrService.RecognizePdfAsync(src)
+                            : throw new InvalidOperationException("This PDF is a scan. Install a Windows OCR language to make an editable Word document.")
+                        : extracted;
+                    if (string.IsNullOrWhiteSpace(text))
+                        throw new InvalidOperationException("No readable text was found in this PDF.");
+                    JobExecution.Token.ThrowIfCancellationRequested();
+                    if (dstExt == "docx")
+                    {
+                        PdfTextDocxWriter.Write(dst, text);
+                        return;
+                    }
+                    string tempDocx = Path.Combine(Path.GetTempPath(), $"orbit-pdf-text-{Guid.NewGuid():N}.docx");
+                    try
+                    {
+                        PdfTextDocxWriter.Write(tempDocx, text);
+                        await ConvertAsync(tempDocx, dst, dstExt);
+                    }
+                    finally { TryDelete(tempDocx); }
+                    return;
+                }
+            }
 
             await Gate.WaitAsync(JobExecution.Token);
             try
@@ -474,6 +507,17 @@ namespace Orbit.Services
             catch { return false; }
         }
 
+        private static int GetWordMajorVersion()
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"Word.Application\CurVer");
+                string? versionedProgId = key?.GetValue(null) as string;
+                return int.TryParse(versionedProgId?.Split('.').LastOrDefault(), out int major) ? major : 0;
+            }
+            catch { return 0; }
+        }
+
         private static void ConvertWithWord(string src, string dst, string dstExt)
         {
             // WdSaveFormat values
@@ -518,6 +562,14 @@ namespace Orbit.Services
                     PasswordDocument: "\u0001",  // fail fast on password-protected files instead of prompting
                     Visible: webPage,
                     NoEncodingDialog: true);
+
+                if (src.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!int.TryParse(((string)word.Version).Split('.')[0], out int major) || major < 15)
+                        throw new InvalidOperationException("This Word version cannot import PDFs. Word 2013 or later is required for PDF reflow.");
+                    if (((string)doc.Content.Text).StartsWith("%PDF-", StringComparison.Ordinal))
+                        throw new InvalidDataException("Word opened the PDF as raw bytes instead of converting it.");
+                }
 
                 // Pictures in web pages and Markdown arrive as links to the files on disk: embed them, or the output
                 // shows empty frames on any other PC (and Word stalls saving such a document as RTF)
