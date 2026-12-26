@@ -53,6 +53,7 @@ namespace Orbit.Tests
                         string pdf = Path.Combine(tempDir, "pdfword_input.pdf");
                         CreateDummyPdf(pdf, pageCount: 2);
                         await DocumentVerification.VerifyPdfToDocxAsync(quick, quickSettings, pdf);
+                        await PdfDocxQaVerification.RunAsync(quick, quickSettings, tempDir);
                     }
                     Console.WriteLine("=== SELECTED VERIFICATION TESTS PASSED ===");
                     return;

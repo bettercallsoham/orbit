@@ -267,27 +267,18 @@ namespace Orbit.Services
                 return;
             }
 
-            // Base64 encoding
+            // Base64 encoding (streamed so large files cannot exhaust memory)
             if (job.Option.Id == "b64")
             {
-                byte[] bytes = await File.ReadAllBytesAsync(job.SourcePath);
-                string b64 = Convert.ToBase64String(bytes);
-                await File.WriteAllTextAsync(targetPath, b64);
+                await WriteBase64StreamAsync(job.SourcePath, targetPath, copyToClipboard: false);
                 job.IsSuccess = true;
                 return;
             }
 
-            // Hex Dump
+            // Hex Dump (streamed in fixed chunks)
             if (job.Option.Id == "hex")
             {
-                byte[] bytes = await File.ReadAllBytesAsync(job.SourcePath);
-                var sb = new StringBuilder();
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    sb.Append($"{bytes[i]:X2} ");
-                    if ((i + 1) % 16 == 0) sb.AppendLine();
-                }
-                await File.WriteAllTextAsync(targetPath, sb.ToString());
+                await WriteHexDumpStreamAsync(job.SourcePath, targetPath);
                 job.IsSuccess = true;
                 return;
             }
@@ -339,9 +330,16 @@ namespace Orbit.Services
                 job.IsSuccess = true;
                 return;
             }
+            if (sourceExt == "pdf" && ext is "docx" or "odt" or "rtf" or "doc")
+            {
+                var pdfResult = await DocumentEngine.ConvertPdfToDocumentAsync(job.SourcePath, targetPath, ext, progress);
+                if (pdfResult != null) job.ResultSummary = pdfResult.FormatSummary();
+                job.IsSuccess = true;
+                return;
+            }
             if (DocumentEngine.Handles(sourceExt, ext))
             {
-                await DocumentEngine.ConvertAsync(job.SourcePath, targetPath, ext);
+                await DocumentEngine.ConvertAsync(job.SourcePath, targetPath, ext, progress);
                 job.IsSuccess = true;
                 return;
             }
@@ -356,7 +354,7 @@ namespace Orbit.Services
                 // A scanned PDF is only pictures of pages: read them with OCR instead
                 if (sourceExt == "pdf" && OcrService.IsAvailable && LooksScanned(text, job.SourcePath))
                 {
-                    text = await OcrService.RecognizePdfAsync(job.SourcePath);
+                    text = await OcrService.RecognizePdfAsync(job.SourcePath, progress);
                 }
                 await File.WriteAllTextAsync(targetPath, text);
                 job.IsSuccess = true;
@@ -366,7 +364,7 @@ namespace Orbit.Services
             // PDF to images (FFmpeg cannot decode PDF; use the native Windows PDF renderer)
             if (sourceExt == "pdf" && ext is "png" or "jpg" or "jpeg" or "bmp" or "tiff" or "tif" or "webp")
             {
-                job.TargetPath = await RenderPdfToImagesAsync(job.SourcePath, ext, settings, export: job.Parameters?.PdfExport);
+                job.TargetPath = await RenderPdfToImagesAsync(job.SourcePath, ext, settings, export: job.Parameters?.PdfExport, progress: progress);
                 job.IsSuccess = true;
                 return;
             }
@@ -421,7 +419,7 @@ namespace Orbit.Services
             }
 
             // Built-in .NET WPF Bitmap fallback for basic images if FFmpeg is not in PATH
-            if (TryWpfImageConvert(input, targetPath, ext)) return;
+            if (TryWpfImageConvert(input, targetPath, ext, settings.ImageQuality)) return;
 
             throw new InvalidOperationException($"FFmpeg is required to convert from .{sourceExt} to .{ext}. Install it (winget install Gyan.FFmpeg) or put ffmpeg.exe next to Orbit, then restart Orbit.");
         }
@@ -624,8 +622,7 @@ namespace Orbit.Services
             {
                 string b64Target = GetTargetFilePath(job.SourcePath, "txt", settings, "_b64");
                 job.TargetPath = b64Target;
-                byte[] bytes = await File.ReadAllBytesAsync(job.SourcePath);
-                await File.WriteAllTextAsync(b64Target, Convert.ToBase64String(bytes));
+                await WriteBase64StreamAsync(job.SourcePath, b64Target, copyToClipboard: false);
                 job.IsSuccess = true;
                 return;
             }
@@ -923,10 +920,7 @@ namespace Orbit.Services
                 case "act_base64":
                 {
                     string b64Path = GetTargetFilePath(job.SourcePath, "txt", settings, "_base64");
-                    string b64 = Convert.ToBase64String(await File.ReadAllBytesAsync(job.SourcePath));
-                    await File.WriteAllTextAsync(b64Path, b64);
-                    // Copy too, unless it's too large to paste anywhere sensibly
-                    if (b64.Length <= 5 * 1024 * 1024) RunOnSta(() => Clipboard.SetText(b64));
+                    await WriteBase64StreamAsync(job.SourcePath, b64Path, copyToClipboard: true);
                     job.TargetPath = b64Path;
                     job.IsSuccess = true;
                     break;
@@ -1067,14 +1061,14 @@ namespace Orbit.Services
 
         /// <param name="namingPath">File the outputs are named after (the original deck when <paramref name="pdfPath"/> is a temporary export).</param>
         /// <param name="unit">Word used in the per-page suffix: "name_page_001.png", "name_slide_001.png".</param>
-        private async Task<string> RenderPdfToImagesAsync(string pdfPath, string targetExt, AppSettings settings, string? namingPath = null, string unit = "page", PdfExportOptions? export = null)
+        private async Task<string> RenderPdfToImagesAsync(string pdfPath, string targetExt, AppSettings settings, string? namingPath = null, string unit = "page", PdfExportOptions? export = null, IProgress<double>? progress = null)
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "orbit-pdf-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             try
             {
                 var numbers = new List<int>();
-                var pngPages = await PdfRenderService.RenderPagesToPngAsync(pdfPath, (page, _) => { numbers.Add(page); return Path.Combine(tempDir, $"page_{page:D3}.png"); }, export: export);
+                var pngPages = await PdfRenderService.RenderPagesToPngAsync(pdfPath, (page, _) => { numbers.Add(page); return Path.Combine(tempDir, $"page_{page:D3}.png"); }, export: export, progress: progress);
                 if (pngPages.Count == 0)
                 {
                     throw new InvalidOperationException("The PDF has no pages to render.");
@@ -1089,15 +1083,19 @@ namespace Orbit.Services
 
                     if (targetExt == "png")
                     {
-                        File.Copy(pngPages[i], target, true);
+                        File.Move(pngPages[i], target, true);
                     }
-                    else if (!TryWpfImageConvert(pngPages[i], target, targetExt))
+                    else
                     {
-                        if (!IsFFmpegAvailable)
+                        if (!TryWpfImageConvert(pngPages[i], target, targetExt, settings.ImageQuality))
                         {
-                            throw new InvalidOperationException($"FFmpeg is required to save PDF pages as .{targetExt}.");
+                            if (!IsFFmpegAvailable)
+                            {
+                                throw new InvalidOperationException($"FFmpeg is required to save PDF pages as .{targetExt}.");
+                            }
+                            await RunFFmpegAsync(pngPages[i], BuildFFmpegArgs(pngPages[i], target, targetExt, settings), null);
                         }
-                        await RunFFmpegAsync(pngPages[i], BuildFFmpegArgs(pngPages[i], target, targetExt, settings), null);
+                        TryDelete(pngPages[i]);
                     }
 
                     first ??= target;
@@ -1123,16 +1121,20 @@ namespace Orbit.Services
                 "jpg" or "jpeg" => new[] { "-q:v", Math.Clamp((int)Math.Round((100 - settings.ImageQuality) / 5.0) + 1, 2, 31).ToString() },
                 // Icons are at most 256 x 256
                 "ico" => new[] { "-vf", "scale='min(256,iw)':'min(256,ih)':force_original_aspect_ratio=decrease" },
-                "avif" => new[] { "-c:v", "libsvtav1", "-crf", "30" },
+                "avif" => new[] { "-c:v", "libsvtav1", "-crf", "30", "-still-picture", "1" },
 
                 // Audio (also extracts the soundtrack of a video)
                 "mp3" => new[] { "-vn", "-c:a", "libmp3lame", "-b:a", "192k" },
                 "wav" => new[] { "-vn", "-c:a", "pcm_s16le" },
+                "flac" => new[] { "-vn", "-c:a", "flac" },
                 "aac" => new[] { "-vn", "-c:a", "aac", "-b:a", "192k" },
+                "ogg" => new[] { "-vn", "-c:a", "libvorbis", "-q:a", "5" },
+                "opus" => new[] { "-vn", "-c:a", "libopus", "-b:a", "128k" },
                 "wma" => new[] { "-vn", "-c:a", "wmav2", "-b:a", "192k" },
 
                 // Video
-                "mp4" => new[] { "-vcodec", "libx264", "-crf", settings.VideoCrf.ToString(), "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k" },
+                "mp4" => new[] { "-vcodec", "libx264", "-crf", settings.VideoCrf.ToString(), "-preset", "fast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k" },
+                "mkv" => new[] { "-c:v", "libx264", "-crf", settings.VideoCrf.ToString(), "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k" },
                 // FFmpeg's VP9 defaults are single-threaded at the slowest speed (about 3x slower than real time for 1080p).
                 // Row multithreading + tiles + cpu-used 4 is ~6x faster at about the same size and quality.
                 "webm" => new[] { "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-deadline", "good", "-cpu-used", "4",
@@ -1181,7 +1183,51 @@ namespace Orbit.Services
             }
         }
 
-        private static bool TryWpfImageConvert(string input, string output, string targetExt)
+        private static async Task WriteBase64StreamAsync(string src, string dst, bool copyToClipboard)
+        {
+            const int chunkSize = 3 * 16 * 1024; // Multiple of 3 so every chunk encodes cleanly without internal '=' padding
+            byte[] buffer = new byte[chunkSize];
+            await using var input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, useAsync: true);
+            await using var writer = new StreamWriter(dst, false, new UTF8Encoding(false), 65536);
+            int read;
+            while ((read = await input.ReadAsync(buffer, JobExecution.Token)) > 0)
+            {
+                await writer.WriteAsync(Convert.ToBase64String(buffer, 0, read));
+            }
+            await writer.FlushAsync();
+
+            if (copyToClipboard && new FileInfo(dst).Length <= 5 * 1024 * 1024)
+            {
+                string b64 = await File.ReadAllTextAsync(dst, JobExecution.Token);
+                RunOnSta(() => Clipboard.SetText(b64));
+            }
+        }
+
+        private static async Task WriteHexDumpStreamAsync(string src, string dst)
+        {
+            byte[] buffer = new byte[64 * 1024];
+            var line = new StringBuilder(64);
+            await using var input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, useAsync: true);
+            await using var writer = new StreamWriter(dst, false, new UTF8Encoding(false), 65536);
+            long written = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, JobExecution.Token)) > 0)
+            {
+                for (int i = 0; i < read; i++)
+                {
+                    line.Append($"{buffer[i]:X2} ");
+                    written++;
+                    if (written % 16 == 0)
+                    {
+                        await writer.WriteLineAsync(line.ToString());
+                        line.Clear();
+                    }
+                }
+            }
+            if (line.Length > 0) await writer.WriteAsync(line.ToString());
+        }
+
+        private static bool TryWpfImageConvert(string input, string output, string targetExt, int quality = 85)
         {
             try
             {
@@ -1197,7 +1243,7 @@ namespace Orbit.Services
                 System.Windows.Media.Imaging.BitmapEncoder? encoder = targetExt switch
                 {
                     "png" => new System.Windows.Media.Imaging.PngBitmapEncoder(),
-                    "jpg" or "jpeg" => new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 },
+                    "jpg" or "jpeg" => new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = Math.Clamp(quality, 1, 100) },
                     "bmp" => new System.Windows.Media.Imaging.BmpBitmapEncoder(),
                     "tiff" or "tif" => new System.Windows.Media.Imaging.TiffBitmapEncoder(),
                     "gif" => new System.Windows.Media.Imaging.GifBitmapEncoder(),

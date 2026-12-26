@@ -8,7 +8,7 @@
             Publisher="CN=AF9FE92F-BC0C-494C-97CE-FE848D55B57E"
             Version="@VERSION@" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Orbit</DisplayName>
+    <DisplayName>Orbit: Everything, one move away</DisplayName>
     <PublisherDisplayName>Soham Kulkarni</PublisherDisplayName>
     <Description>Orbit file tools</Description>
     <Logo>Assets\StoreLogo.png</Logo>

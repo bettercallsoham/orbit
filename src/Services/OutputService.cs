@@ -1,6 +1,8 @@
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
+using System.Xml;
+using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Orbit.Services;
 
@@ -112,14 +114,63 @@ internal sealed class OutputService : IDisposable
             !DocumentEngine.IsEncryptedOfficeFile(path))
         {
             using var archive = ZipFile.OpenRead(path);
-            _ = archive.Entries.Count;
+            if (archive.Entries.Count == 0 && ext != ".zip")
+                throw new InvalidDataException($"The converter produced an empty {ext.TrimStart('.').ToUpperInvariant()} package.");
+            string? requiredPart = ext switch
+            {
+                ".docx" => "word/document.xml",
+                ".xlsx" => "xl/workbook.xml",
+                ".pptx" or ".ppsx" => "ppt/presentation.xml",
+                ".odt" or ".ods" or ".odp" => "content.xml",
+                _ => null
+            };
+            if (requiredPart != null)
+            {
+                var part = archive.GetEntry(requiredPart)
+                    ?? throw new InvalidDataException($"The converter produced an invalid {ext.TrimStart('.').ToUpperInvariant()} file (missing {requiredPart}).");
+                using var partStream = part.Open();
+                using var reader = XmlReader.Create(partStream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                while (reader.Read()) { }
+            }
         }
         if (ext == ".pdf")
         {
+            using (var stream = File.OpenRead(path))
+            {
+                Span<byte> signature = stackalloc byte[5];
+                if (stream.Read(signature) != 5 || !signature.SequenceEqual("%PDF-"u8))
+                    throw new InvalidDataException("The converter did not produce a PDF.");
+            }
+            if (!PdfToolsService.IsEncrypted(path))
+            {
+                try
+                {
+                    using var pdf = PigDocument.Open(path);
+                    if (pdf.NumberOfPages <= 0)
+                        throw new InvalidDataException("The converter produced a PDF with no pages.");
+                }
+                catch (InvalidDataException) { throw; }
+                catch (Exception ex)
+                {
+                    throw new InvalidDataException($"The converter produced a corrupted PDF: {ex.Message}", ex);
+                }
+            }
+        }
+        if (ext == ".webp")
+        {
             using var stream = File.OpenRead(path);
-            Span<byte> signature = stackalloc byte[5];
-            if (stream.Read(signature) != 5 || !signature.SequenceEqual("%PDF-"u8))
-                throw new InvalidDataException("The converter did not produce a PDF.");
+            Span<byte> header = stackalloc byte[12];
+            if (stream.Read(header) != 12 || !header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("WEBP"u8))
+                throw new InvalidDataException("The converter did not produce a valid WebP image.");
+        }
+        if (ext == ".avif")
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[16];
+            int read = stream.Read(header);
+            bool valid = read >= 12 && header[4..8].SequenceEqual("ftyp"u8) &&
+                         (header[8..12].SequenceEqual("avif"u8) || header[8..12].SequenceEqual("avis"u8) || header[8..12].SequenceEqual("mif1"u8));
+            if (!valid) throw new InvalidDataException("The converter did not produce a valid AVIF image.");
         }
         if (ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tiff" or ".tif" or ".ico")
         {

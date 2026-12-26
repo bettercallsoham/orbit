@@ -31,6 +31,7 @@ Thumbs.db
 !/installer/store/
 !/installer/store/*
 references/
+promo/
 
 # Local planning and verification notes
 /improve.md

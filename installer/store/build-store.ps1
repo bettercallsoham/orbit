@@ -1,7 +1,10 @@
+param([string]$PackageVersion = "1.2.1.0")
+
 $ErrorActionPreference = "Stop"
 $expectedName = "SohamKulkarni.OrbitEverythingonemoveaway"
 $expectedPublisher = "CN=AF9FE92F-BC0C-494C-97CE-FE848D55B57E"
 $expectedDisplayName = "Soham Kulkarni"
+$expectedProductDisplayName = "Orbit: Everything, one move away"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $artifacts = Join-Path $root "artifacts"
 $publish = Join-Path $artifacts "store-publish"
@@ -22,14 +25,15 @@ Clear-ArtifactsDirectory $publish
 Clear-ArtifactsDirectory $stage
 New-Item -Path $output -ItemType Directory -Force | Out-Null
 
-[xml]$project = Get-Content (Join-Path $root "Orbit.csproj")
-$version = [string]$project.Project.PropertyGroup[0].Version
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Orbit.csproj Version must have three numeric parts for MSIX packaging." }
-$packageVersion = "$version.0"
+if ($PackageVersion -notmatch '^\d+\.\d+\.\d+\.0$') {
+    throw "Store PackageVersion must have four numeric parts and revision 0."
+}
+$packageVersion = $PackageVersion
+$storeAppVersion = $packageVersion.Substring(0, $packageVersion.LastIndexOf('.'))
 
 Push-Location $root
 try {
-    & dotnet publish .\Orbit.csproj -c Release -r win-x64 --self-contained true -p:DistributionChannel=Store -p:PublishSingleFile=false -p:NuGetAudit=false -p:Version=$version -o $publish
+    & dotnet publish .\Orbit.csproj -c Release -r win-x64 --self-contained true -p:DistributionChannel=Store -p:PublishSingleFile=false -p:NuGetAudit=false -p:Version=$storeAppVersion -o $publish
     if ($LASTEXITCODE -ne 0) { throw "Store publish failed." }
 } finally { Pop-Location }
 
@@ -39,24 +43,9 @@ Get-ChildItem -Path $stage -Recurse -Filter *.pdb | Remove-Item -Force
 
 $assets = Join-Path $stage "Assets"
 New-Item -Path $assets -ItemType Directory -Force | Out-Null
-Add-Type -AssemblyName PresentationCore
-$source = Join-Path $root "resources\Brand\orbit.png"
-foreach ($item in @(
-    @{ Name = "StoreLogo.png"; Size = 50 },
-    @{ Name = "Square44x44Logo.png"; Size = 44 },
-    @{ Name = "Square150x150Logo.png"; Size = 150 }
-)) {
-    $bitmap = [System.Windows.Media.Imaging.BitmapImage]::new()
-    $bitmap.BeginInit()
-    $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-    $bitmap.UriSource = [Uri]$source
-    $bitmap.DecodePixelWidth = $item.Size
-    $bitmap.EndInit()
-    $encoder = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
-    $encoder.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-    $file = [IO.File]::Create((Join-Path $assets $item.Name))
-    try { $encoder.Save($file) } finally { $file.Dispose() }
-}
+$artwork = Join-Path $root "branding\assets\store"
+$iconRoot = Join-Path $artwork "package"
+Copy-Item -Path (Join-Path $iconRoot "Assets\*.png") -Destination $assets -Force
 
 $manifest = Get-Content (Join-Path $PSScriptRoot "AppxManifest.xml.in") -Raw
 $manifest = $manifest.Replace("@VERSION@", $packageVersion)
@@ -65,6 +54,8 @@ $manifestPath = Join-Path $stage "AppxManifest.xml"
 [xml]$manifestXml = Get-Content $manifestPath
 $identity = $manifestXml.Package.Identity
 if ($identity.Name -cne $expectedName -or $identity.Publisher -cne $expectedPublisher -or
+    $identity.ProcessorArchitecture -cne "x64" -or
+    $manifestXml.Package.Properties.DisplayName -cne $expectedProductDisplayName -or
     $manifestXml.Package.Properties.PublisherDisplayName -cne $expectedDisplayName -or
     $identity.Version -cne $packageVersion) {
     throw "MSIX manifest does not match Orbit's reserved Partner Center identity and version."
@@ -75,6 +66,11 @@ $makeappx = Get-ChildItem -Path $sdkBin -Recurse -Filter makeappx.exe -ErrorActi
     Where-Object { $_.FullName -match '\\x64\\makeappx.exe$' } |
     Sort-Object -Property FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (-not $makeappx) { throw "Windows SDK MakeAppx.exe was not found." }
+
+# Index scale, target size and theme variants together in the main package.
+$makepri = Join-Path (Split-Path $makeappx) "makepri.exe"
+& $makepri new /pr $iconRoot /in $expectedName /cf (Join-Path $artwork "priconfig.xml") /of (Join-Path $stage "resources.pri") /o
+if ($LASTEXITCODE -ne 0) { throw "Store icon indexing failed." }
 
 $msix = Join-Path $output ("Orbit_{0}_x64.msix" -f $packageVersion)
 $log = Join-Path $output "makeappx.log"
@@ -90,6 +86,8 @@ try {
     try { [xml]$packedManifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
     $packedIdentity = $packedManifest.Package.Identity
     if ($packedIdentity.Name -cne $expectedName -or $packedIdentity.Publisher -cne $expectedPublisher -or
+        $packedIdentity.ProcessorArchitecture -cne "x64" -or
+        $packedManifest.Package.Properties.DisplayName -cne $expectedProductDisplayName -or
         $packedManifest.Package.Properties.PublisherDisplayName -cne $expectedDisplayName -or
         $packedIdentity.Version -cne $packageVersion) {
         throw "Packed MSIX identity does not match Partner Center."

@@ -97,7 +97,78 @@ namespace Orbit.Services
             return parts.Count > 0 ? string.Join(" + ", parts) : "No document engine found. " + LibreOfficeInstallHint;
         }
 
-        public static async Task ConvertAsync(string src, string dst, string dstExt)
+        public static Task ConvertAsync(string src, string dst, string dstExt) =>
+            ConvertAsync(src, dst, dstExt, progress: null);
+
+        public static async Task<PdfDocxResult?> ConvertPdfToDocumentAsync(string src, string dst, string dstExt, IProgress<double>? progress = null)
+        {
+            dstExt = dstExt.ToLowerInvariant();
+            // First inspect whether this PDF has digital selectable text on all pages or contains scans.
+            // Using PdfPig directly avoids opening the file twice with PDFsharp.
+            bool allDigitalWithText = false;
+            int pageCount = 0;
+            try
+            {
+                using var pig = UglyToad.PdfPig.PdfDocument.Open(src);
+                pageCount = pig.NumberOfPages;
+                allDigitalWithText = pageCount > 0;
+                foreach (var page in pig.GetPages())
+                {
+                    int alphaNum = page.Letters.Count(l => l.Value.Any(char.IsLetterOrDigit));
+                    if (alphaNum < 20)
+                    {
+                        allDigitalWithText = false;
+                        break;
+                    }
+                }
+            }
+            catch
+            {
+                allDigitalWithText = false;
+            }
+
+            // When Microsoft Word 2013+ is installed on a clean all-digital PDF, Word's native PDF reflow is typically highest fidelity.
+            // For scanned/hybrid PDFs OR users without Word, Orbit's built-in offline layout converter preserves images, logos,
+            // vector graphics, fonts, colors, tables, columns, headers/footers, page sizes, and per-page OCR with zero downloads.
+            if (HasPdfReflow && allDigitalWithText)
+            {
+                await Gate.WaitAsync(JobExecution.Token);
+                try
+                {
+                    await RunStaAsync(() => ConvertWithWord(src, dst, dstExt));
+                    return new PdfDocxResult
+                    {
+                        Pages = Math.Max(1, pageCount),
+                        EngineUsed = "Microsoft Word reflow"
+                    };
+                }
+                catch (OperationCanceledException) { throw; }
+                catch
+                {
+                    // Word PDF import failed or timed out — fall through cleanly to Orbit's offline layout converter.
+                }
+                finally
+                {
+                    Gate.Release();
+                }
+            }
+
+            if (dstExt == "docx")
+            {
+                return await PdfLayoutDocxConverter.ConvertAsync(src, dst, progress);
+            }
+
+            string tempDocx = Path.Combine(Path.GetTempPath(), $"orbit-pdf-layout-{Guid.NewGuid():N}.docx");
+            try
+            {
+                var pdfResult = await PdfLayoutDocxConverter.ConvertAsync(src, tempDocx, progress);
+                await ConvertAsync(tempDocx, dst, dstExt);
+                return pdfResult;
+            }
+            finally { TryDelete(tempDocx); }
+        }
+
+        public static async Task ConvertAsync(string src, string dst, string dstExt, IProgress<double>? progress)
         {
             string srcExt = Path.GetExtension(src).TrimStart('.').ToLowerInvariant();
             dstExt = dstExt.ToLowerInvariant();
@@ -145,48 +216,17 @@ namespace Orbit.Services
                 return;
             }
 
-            DocumentKind kind = srcExt == "pdf" ? DocumentKind.Text : KindOf(srcExt) ?? throw new InvalidOperationException($".{srcExt} is not a supported document format.");
-
             if (srcExt == "pdf")
             {
-                string extracted = await Task.Run(() => PdfToolsService.ExtractText(src), JobExecution.Token);
-                bool scanned = extracted.Count(char.IsLetterOrDigit) < 20 * Math.Max(1, PdfToolsService.GetPageCount(src));
-                if (scanned || !HasPdfReflow)
-                {
-                    string text = scanned
-                        ? OcrService.IsAvailable
-                            ? await OcrService.RecognizePdfAsync(src)
-                            : throw new InvalidOperationException("This PDF is a scan. Install a Windows OCR language to make an editable Word document.")
-                        : extracted;
-                    if (string.IsNullOrWhiteSpace(text))
-                        throw new InvalidOperationException("No readable text was found in this PDF.");
-                    JobExecution.Token.ThrowIfCancellationRequested();
-                    if (dstExt == "docx")
-                    {
-                        PdfTextDocxWriter.Write(dst, text);
-                        return;
-                    }
-                    string tempDocx = Path.Combine(Path.GetTempPath(), $"orbit-pdf-text-{Guid.NewGuid():N}.docx");
-                    try
-                    {
-                        PdfTextDocxWriter.Write(tempDocx, text);
-                        await ConvertAsync(tempDocx, dst, dstExt);
-                    }
-                    finally { TryDelete(tempDocx); }
-                    return;
-                }
+                await ConvertPdfToDocumentAsync(src, dst, dstExt, progress);
+                return;
             }
+
+            DocumentKind kind = KindOf(srcExt) ?? throw new InvalidOperationException($".{srcExt} is not a supported document format.");
 
             await Gate.WaitAsync(JobExecution.Token);
             try
             {
-                if (srcExt == "pdf")
-                {
-                    if (!HasWord) throw new InvalidOperationException("Turning a PDF into an editable document needs Microsoft Word.");
-                    await RunStaAsync(() => ConvertWithWord(src, dst, dstExt));
-                    return;
-                }
-
                 bool officeAvailable = kind switch
                 {
                     DocumentKind.Text => HasWord,
@@ -513,9 +553,22 @@ namespace Orbit.Services
             {
                 using var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"Word.Application\CurVer");
                 string? versionedProgId = key?.GetValue(null) as string;
-                return int.TryParse(versionedProgId?.Split('.').LastOrDefault(), out int major) ? major : 0;
+                if (int.TryParse(versionedProgId?.Split('.').LastOrDefault(), out int major) && major > 0) return major;
             }
-            catch { return 0; }
+            catch { }
+            // Click-to-Run / Microsoft 365 Store installs can omit CurVer while still storing VersionToReport.
+            foreach (var hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+            {
+                try
+                {
+                    using var c2r = hive.OpenSubKey(@"SOFTWARE\Microsoft\Office\ClickToRun\Configuration");
+                    if (c2r?.GetValue("VersionToReport") is string ver &&
+                        int.TryParse(ver.Split('.').FirstOrDefault(), out int c2rMajor) && c2rMajor > 0)
+                        return c2rMajor;
+                }
+                catch { }
+            }
+            return 0;
         }
 
         private static void ConvertWithWord(string src, string dst, string dstExt)
@@ -922,6 +975,7 @@ namespace Orbit.Services
                                  VertResolution: 1080, FramesPerSecond: 30, Quality: 85);
                 while (true)
                 {
+                    JobExecution.Token.ThrowIfCancellationRequested();
                     int status = (int)pres.CreateVideoStatus;
                     if (status == 3) break;                                                         // done
                     if (status == 4) throw new InvalidOperationException("PowerPoint couldn't record the video.");  // failed
@@ -998,11 +1052,16 @@ namespace Orbit.Services
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
 
-            var finished = await Task.WhenAny(tcs.Task, Task.Delay(limit));
+            var token = JobExecution.Token;
+            using var timeoutCts = new CancellationTokenSource(limit);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token);
+            var delayTask = Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, linked.Token);
+            var finished = await Task.WhenAny(tcs.Task, delayTask);
             if (finished != tcs.Task)
             {
                 // Don't leave a hidden, stuck Office process behind (only ever the one we started)
                 KillAutomationProcess();
+                if (token.IsCancellationRequested) throw new OperationCanceledException(token);
                 throw new TimeoutException($"The document took longer than {limit.TotalMinutes:0} minutes to convert. Office may be waiting on a dialog (e.g. activation or a repair prompt).");
             }
             _automationPid = 0;
@@ -1085,7 +1144,16 @@ namespace Orbit.Services
                 {
                     throw new InvalidOperationException($"LibreOffice couldn't convert this file. {(await errors).Trim()} {(await output).Trim()}".Trim());
                 }
-                File.Move(produced, dst, overwrite: true);
+                if (dstExt == "html")
+                {
+                    // Inline LibreOffice's sibling image files into one self-contained HTML page.
+                    string? docxForHeader = src.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) ? src : null;
+                    WordHtmlPackager.Package(produced, docxForHeader, dst);
+                }
+                else
+                {
+                    File.Move(produced, dst, overwrite: true);
+                }
             }
             finally
             {
