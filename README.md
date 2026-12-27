@@ -4,22 +4,23 @@
 Download the latest [Orbit-Setup.exe](https://github.com/bettercallsoham/orbit/releases/latest) :)
 
 > **Note about Windows Security:** When downloading the GitHub installer, Windows SmartScreen or Microsoft Defender may display a warning because the installer is not yet widely recognized or digitally signed. This does not automatically mean the file is malicious. Always download Orbit from the official [GitHub Releases](https://github.com/bettercallsoham/orbit/releases/latest) page. If Windows flags the installer, click "More Info" > "Run Anyway".
+## Watch Orbit
+
+<video src="https://raw.githubusercontent.com/bettercallsoham/orbit/main/resources/Audio/orbit-promo.mp4" controls preload="metadata" poster="screenshots/orbit-promo-poster.jpg" width="800"></video>
+
+[Open the promo video](resources/Audio/orbit-promo.mp4) if the player is unavailable.
+
 ## See Orbit
 
-| Home | Convert wheel |
+| Convert an image | Crop with a live preview |
 | --- | --- |
-| ![Orbit Home showing shortcuts and recent activity](screenshots/orbit-home.png) | ![Orbit's contextual Convert wheel for a PDF](screenshots/orbit-convert-wheel.png) |
-| Batch results | Resize controls |
-| ![Orbit batch processing results with success and failure states](screenshots/orbit-batch.png) | ![Orbit's image resize controls](screenshots/orbit-resize.png) |
-
-### Watch Orbit
-
-<video controls preload="metadata" poster="screenshots/orbit-home.png" width="800">
-  <source src="resources/Audio/orbit-promo.mp4" type="video/mp4">
-  Your browser does not support video playback.
-</video>
-
-[Play or download the Orbit promo (MP4)](resources/Audio/orbit-promo.mp4).
+| ![Orbit's Convert wheel with JPG selected for a PNG](screenshots/microsoft-store/upload/01-convert.png) | ![Orbit's image crop preview and aspect ratio controls](screenshots/microsoft-store/upload/02-crop-image.png) |
+| Batch results | PDF tools |
+| ![Four PNG images successfully converted to JPG](screenshots/microsoft-store/upload/03-batch-results.png) | ![Orbit's PDF Tools wheel with Merge PDFs selected](screenshots/microsoft-store/upload/04-pdf-tools.png) |
+| Merge PDFs | File actions |
+| ![Orbit's PDF merge dialog with four files](screenshots/microsoft-store/upload/05-merge-pdfs.png) | ![Orbit's Actions wheel with Copy Path selected](screenshots/microsoft-store/upload/06-copy-path.png) |
+| Home | Appearance |
+| ![Orbit Home with a file loaded into the wheel](screenshots/microsoft-store/upload/07-home.png) | ![Orbit Settings showing its three themes](screenshots/microsoft-store/upload/08-appearance.png) |
 
 ## Features
 

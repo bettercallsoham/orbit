@@ -1,0 +1,23 @@
+01-convert.png
+Drag an image in File Explorer and press Shift to choose a new format from the Convert wheel.
+
+02-crop-image.png
+Crop an image with a live preview. Choose a preset aspect ratio or adjust the selection by hand.
+
+03-batch-results.png
+Convert several files together and check each result. Here, four PNG images were converted to JPG.
+
+04-pdf-tools.png
+Press Ctrl while dragging a PDF to find tools for merging, splitting, rotating and compressing it.
+
+05-merge-pdfs.png
+Arrange PDFs in the order you want and review the total page count before merging.
+
+06-copy-path.png
+Press Alt while dragging a file to copy its path, reveal it in Explorer or choose another file action.
+
+07-home.png
+Drop a file on Home to explore compatible formats, open saved presets and see your shortcuts.
+
+08-appearance.png
+Choose Eclipse, Boreal or Solstice and set where Orbit saves your files.

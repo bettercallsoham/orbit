@@ -30,7 +30,6 @@ Thumbs.db
 !/installer/build-github.ps1
 !/installer/store/
 !/installer/store/*
-references/
 promo/
 
 # Local planning and verification notes
