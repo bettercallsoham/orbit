@@ -88,7 +88,7 @@ dotnet .\bin\Debug\net10.0-windows10.0.19041.0\Orbit.dll --test templates
 dotnet .\bin\Debug\net10.0-windows10.0.19041.0\Orbit.dll --test archive
 ```
 
-`--test` runs a broader suite and needs optional external tools. See [source layout](docs/STRUCTURE.md), [wheel plugins](docs/PLUGINS.md), and [contributing](docs/CONTRIBUTING.md).
+`--test` runs a broader suite and needs optional external tools. See [source layout](docs/STRUCTURE.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), and [security policy](SECURITY.md).
 
 ## Release packaging
 
@@ -99,7 +99,7 @@ dotnet tool install vpk --version 1.2.161 --tool-path .\artifacts\tools
 powershell -ExecutionPolicy Bypass -File .\installer\build-github.ps1
 ```
 
-Upload the complete contents of `artifacts\release-v<version>` through Velopack's GitHub upload command so installed copies can update. The Store build is a separate MSIX pipeline using Orbit's reserved Partner Center identity. See [distribution and update instructions](docs/DISTRIBUTION.md).
+Upload the complete contents of `artifacts\release-v<version>` through Velopack's GitHub upload command so installed copies can update. The Store build is a separate MSIX pipeline using Orbit's reserved Partner Center identity.
 
 ## Inspiration and Credits
 

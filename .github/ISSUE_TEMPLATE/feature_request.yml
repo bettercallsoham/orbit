@@ -1,0 +1,34 @@
+name: Feature Request
+description: Suggest a new workflow, format, tool, or improvement for Orbit
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What friction or workflow gap does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you'd like Orbit to behave.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional — other approaches or existing tools you've tried.
+
+  - type: checkboxes
+    id: privacy-deps
+    attributes:
+      label: Notes (if known)
+      options:
+        - label: Works fully offline / locally
+        - label: May require a new NuGet package or external tool
+        - label: I'd be interested in submitting a PR for this
